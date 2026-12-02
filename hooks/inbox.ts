@@ -285,3 +285,22 @@ export function inboxGlance(ib: Inbox, max = 8, nowMs?: number): string {
     ...(open.length > max ? [`  ${open.length - max} more`] : []),
   ].join('\n')
 }
+
+/** The day a timestamp falls on, in local time: YYYY-MM-DD. */
+export function localDay(ms: number): string {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** The once-a-day line: how many items are open and which are due today or overdue. Empty when the Inbox is. */
+export function dailySummary(ib: Inbox, nowMs: number): string {
+  const open = ib.items.filter(inboxOpen)
+  if (!open.length) return ''
+  const today = localDay(nowMs)
+  const due = open.filter(i => {
+    const d = dueAt(i.due)
+    return d !== undefined && (isOverdue(i, nowMs) || localDay(d.at) === today)
+  })
+  const which = due.length ? ` (${due.slice(0, 5).map(i => i.id).join(', ')}${due.length > 5 ? ', ...' : ''})` : ''
+  return `Inbox today: ${open.length} item${open.length === 1 ? '' : 's'}, ${due.length} due today or overdue${which}`
+}

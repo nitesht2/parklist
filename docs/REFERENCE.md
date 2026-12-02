@@ -107,6 +107,7 @@ These are set in the plugin's config:
 * `staleMinutes` (default 30).
 * `remindersList` (default empty, off): the Apple Reminders list Inbox reminders are copied into (macOS).
 * `laterRuns` (default off): scheduled Claude runs for Inbox items parked for Claude.
+* `dailySummary` (default on): once a day, the first chat opened shows "Inbox today: N items, M due today or overdue" and tells Claude the same once, with your first message. The day is claimed in `<data folder>/shared/daily.json`, so other chats that day stay quiet.
 
 ## Develop
 
