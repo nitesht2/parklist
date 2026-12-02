@@ -17,6 +17,7 @@ seconds of a change, and Claude hears of every status change made here.
   todo.py inbox                         the Inbox every chat shares
   todo.py inbox add "Call the bank" due=Friday [for=claude] [detail=...]
   todo.py inbox done I3                 (or drop I3, reopen I3)
+  todo.py reminders sync --list parklist  mirror the Inbox to Apple Reminders (macOS)
 
 -s defaults to the most recently changed file. --wake starts a Claude turn
 when the pane sees the change (if the chat has auto-submit on).
@@ -206,6 +207,19 @@ def inbox(args):
     print("saved; every chat's sidebar shows it within seconds")
 
 
+def reminders(args):
+    """One round of the Apple Reminders sync; prints what it did as JSON."""
+    import parklist_reminders
+
+    report = parklist_reminders.guarded_sync(data_dir(), args.list, min_seconds=args.min_seconds)
+    if report is None:
+        print(json.dumps({"skipped": True}))
+        return
+    print(json.dumps(report))
+    if report.get("error"):
+        sys.exit(1)
+
+
 def is_open(i):
     return i.get("status") not in ("done", "dropped")
 
@@ -271,6 +285,10 @@ def main():
     ib.add_argument("rest", nargs="*", help='add: "title" [due=...] [for=user|claude] [detail=...]; done/drop/reopen: I3')
     ib.add_argument("--all", action="store_true", help="list: include finished items")
     ib.add_argument("--from", dest="source", default="todo.py", help="add: where the item came from (default todo.py)")
+    rm = sub.add_parser("reminders", help="mirror the Inbox to Apple Reminders (macOS)")
+    rm.add_argument("action", choices=["sync"])
+    rm.add_argument("--list", required=True, help="the Reminders list to use; made if missing")
+    rm.add_argument("--min-seconds", type=float, default=0, help="skip if the last round was this recent")
     gd = sub.add_parser("guidance")
     gd.add_argument("action", nargs="?", default="show", choices=["show", "add", "rm"])
     gd.add_argument("text", nargs="?", default="")
@@ -283,6 +301,10 @@ def main():
 
     if a.cmd == "inbox":
         inbox(a)
+        return
+
+    if a.cmd == "reminders":
+        reminders(a)
         return
 
     if a.cmd == "guidance":

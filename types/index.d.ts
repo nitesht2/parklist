@@ -109,6 +109,8 @@ export type InboxItem = {
   due?: string
   refs?: Ref[]
   from: Origin
+  /** Its Apple Reminders twin, when that sync is on; gone once it was deleted there. */
+  reminder?: { id?: string; gone?: boolean }
   log?: LogEntry[]
   created: string
   updated: string

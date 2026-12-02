@@ -18,6 +18,16 @@ Inbox text is written in other chats or by scripts, so Claude is told to treat i
 
 Two writers can hit the shared file at once. The CLI takes a file lock. The plugin's file API has no lock, so a chat checks the file has not changed just before it writes, reads it back afterwards, and redoes its change if another chat's write won.
 
+## Apple Reminders (optional, macOS)
+
+Turn this on and every Inbox reminder for you is copied into a list in Apple Reminders, so it reaches your iPhone, Watch and iPad through iCloud, due date and alert included. Tick it off on your phone and the Inbox item is marked done in every chat. Mark it done in a chat and the reminder is completed.
+
+* It is off until you name a list. Set the plugin's **Apple Reminders list** option (for example `parklist`) with `/plugin configure parklist@parklist`, or from a shell: `claude plugin configure parklist@parklist --config remindersList=parklist`. The list is made if it does not exist.
+* It needs `python3` and macOS permission for the app running Claude Code to control Reminders. The first sync makes macOS ask; if you said no, allow it in System Settings > Privacy & Security > Automation.
+* Only items for you go to Reminders, not work parked for Claude. A due date written as `2026-12-05` or `2026-12-05 14:30` becomes the reminder's date and alert (9:00 when no time is given); words like "Friday" go in the reminder's notes.
+* Each open chat syncs about once a minute and right after it changes the Inbox; the rounds take turns, so several open chats do not double up. To sync with no chat open, run `python3 bin/todo.py reminders sync --list parklist` from cron or launchd.
+* Deleting a reminder in Reminders leaves its Inbox item open, unlinked; it is not made again.
+
 ## Install
 
 parklist replaces claude-todo-sidebar, so remove that one first if you have it (both draw a to-do sidebar). Your existing per-chat lists stay where they are and parklist reads them.
@@ -34,7 +44,7 @@ Then, at the prompt of a Claude Code terminal session:
 
 Answer `y` to add the marketplace, then pick the user scope so every chat loads it. From a shell, use `claude plugin install parklist --marketplace nitesht2/parklist`. In the desktop app, click + next to the prompt box, then Plugins, Add marketplace with `nitesht2/parklist`, then Add plugin.
 
-To work on it from a clone: `claude plugin marketplace add /path/to/parklist`, then `claude plugin install parklist@parklist`. Run the tests with `claude plugin test .` and `python3 -m unittest discover tests`.
+To work on it from a clone: `claude plugin marketplace add /path/to/parklist`, then `claude plugin install parklist@parklist`. Run the tests with `claude plugin test .` and `python3 -m unittest discover tests` (the Reminders tests use a fake Reminders app, so they run anywhere).
 
 ## The per-chat to-do sidebar (from claude-todo-sidebar)
 
@@ -92,7 +102,7 @@ The shared guidance is in `<data folder>/shared/guidance.json`, and the Inbox in
 
 The data is one file per chat: `$CLAUDE_TODO_DIR/<session-id>.json`. Without that variable it goes in the `dataDir` option, which defaults to `~/.claude/todo`. `/todo path` prints this chat's file.
 
-Scripts and background jobs can update the file with `bin/todo.py`. It does `list`, `get`, `set T9 status=done note=...`, `add external "title" who=...` and `add user "title" options=A,B body=...`, and `--wake` starts a Claude turn. `inbox`, `inbox add "title" due=Friday for=claude detail=...`, `inbox done I3`, `inbox drop I3` and `inbox reopen I3` work on the shared Inbox under a file lock (`--from NAME` says where an added item came from). The pane re-reads the file within 3 seconds, and Claude is told what changed.
+Scripts and background jobs can update the file with `bin/todo.py`. It does `list`, `get`, `set T9 status=done note=...`, `add external "title" who=...` and `add user "title" options=A,B body=...`, and `--wake` starts a Claude turn. `inbox`, `inbox add "title" due=Friday for=claude detail=...`, `inbox done I3`, `inbox drop I3` and `inbox reopen I3` work on the shared Inbox under a file lock (`--from NAME` says where an added item came from). `reminders sync --list NAME` runs one round of the Apple Reminders sync. The pane re-reads the file within 3 seconds, and Claude is told what changed.
 
 ## Options
 
@@ -102,6 +112,7 @@ These are set in the plugin's config:
 * `autoSubmit` (default on): tell Claude at once when you answer in the pane.
 * `notify` (default on): a desktop notification for new approvals.
 * `staleMinutes` (default 30).
+* `remindersList` (default empty, off): the Apple Reminders list Inbox reminders are copied into (macOS).
 
 ## Credits and license
 
