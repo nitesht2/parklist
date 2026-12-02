@@ -1,0 +1,30 @@
+{
+  "name": "parklist",
+  "version": "0.8.0",
+  "description": "Install parklist, one Inbox across every Claude Code chat, with one command: npx parklist",
+  "bin": {
+    "parklist": "bin/parklist.mjs"
+  },
+  "files": [
+    "bin/parklist.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "claude-code",
+    "claude-code-plugin",
+    "reminders",
+    "productivity",
+    "inbox"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nitesht2/parklist.git"
+  },
+  "homepage": "https://github.com/nitesht2/parklist",
+  "bugs": "https://github.com/nitesht2/parklist/issues",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}

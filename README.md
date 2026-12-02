@@ -33,6 +33,7 @@ Say "remind me", "park this" or "later" in any chat and it lands in a shared Inb
    <details>
    <summary>Other ways to install</summary>
 
+   * One command from a terminal: `npx parklist` (checks Claude Code is installed, then adds parklist for every chat)
    * From a shell: `claude plugin install parklist --marketplace nitesht2/parklist`
    * In the desktop app: click **+** next to the prompt box, **Plugins**, **Add marketplace** with `nitesht2/parklist`, then **Add plugin**.
 
