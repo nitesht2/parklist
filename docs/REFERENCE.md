@@ -114,6 +114,8 @@ These are set in the plugin's config:
 
 From a clone: `claude plugin marketplace add /path/to/parklist`, then `claude plugin install parklist@parklist`. Run the tests with `claude plugin test .` and `python3 -m unittest discover tests` (the Reminders tests use a fake Reminders app, so they run anywhere).
 
+
+The `npm/` folder is the `npx parklist` installer: a single script with no dependencies that checks for `claude`, then runs `claude plugin marketplace add nitesht2/parklist` and `claude plugin install parklist@parklist --scope user`. `tests/test_npm_installer.py` runs it against a fake `claude`. To publish a new version: `cd npm`, raise `version` in `package.json`, then `npm publish`.
 ## Privacy and security
 
 * **Everything stays on your computer.** The Inbox and lists are JSON files in `~/.claude/todo` (or your `dataDir`). The plugin makes no network calls of its own.
