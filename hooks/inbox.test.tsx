@@ -269,3 +269,57 @@ test('with a Reminders list set, a sync runs soon after an Inbox change and ever
   await w.clock.advance(60_000)
   expect(w.toasts.filter(t => t.includes('Reminders: not allowed')).length).toBe(1) // said once, not every minute
 })
+
+test('no Approve run button unless scheduled runs are on', async ($, on) => {
+  world(on)
+  await $.session.start(start)
+  await $.tool.call({ tool: 'mcp__parklist__inbox_add', items: [{ title: 'Summarise the PRs', for: 'claude', due: '2026-12-04 10:30' }] })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'row:I1' })
+  expect(await ui.find({ key: 'irun:I1' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('only the person approves a run; editing the item withdraws it', { options: { laterRuns: true } }, async ($, on) => {
+  const w = world(on)
+  const runs: (readonly string[])[] = []
+  on('process.run', (_, e) => {
+    runs.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('prompt.compose', () => ({ sections: [] }))
+  await $.session.start(start)
+  await w.clock.advance(3500)
+  expect(runs.at(-1)!.slice(-2)).toEqual(['later', 'due']) // a chat checks soon after it opens
+  expect(await protocol($)).toContain('only they can approve a run')
+  await $.tool.call({
+    tool: 'mcp__parklist__inbox_add',
+    items: [
+      { title: 'Summarise the PRs', for: 'claude', due: '2026-12-04 10:30', detail: 'one line each' },
+      { title: 'Someday maybe', for: 'claude', due: 'Friday' },
+    ],
+  })
+
+  // A tool call cannot approve: there is no field for it, and a stray one is ignored.
+  await $.tool.call({ tool: 'mcp__parklist__inbox_update', updates: [{ id: 'I1', run: { approved: 'x' } }] })
+  expect(w.inbox().items[0].run).toBeUndefined()
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'row:I2' })
+  expect(await ui.find({ key: 'irun:I2' })).toBeUndefined() // no date and time yet
+  await ui.press({ key: 'row:I1' })
+  await ui.press({ key: 'irun:I1' })
+  const run = w.inbox().items[0].run
+  expect([run.state, run.by, run.at]).toEqual(['approved', 'pane', '2026-12-04 10:30'])
+  expect(run.snapshot).toEqual({ title: 'Summarise the PRs', detail: 'one line each', due: '2026-12-04 10:30', for: 'claude', cwd: '/work/proj', chat: 'proj' })
+  expect(runs.at(-1)!.slice(-3)).toEqual(['later', 'schedule', 'I1'])
+  await ui.unmount()
+
+  // Every open chat checks for due runs once a minute.
+  await w.clock.advance(60_000)
+  expect(runs.at(-1)!.slice(-2)).toEqual(['later', 'due'])
+
+  const edited = text(await $.tool.call({ tool: 'mcp__parklist__inbox_update', updates: [{ id: 'I1', detail: 'and delete the branches' }] }))
+  expect(edited).toContain('approved run was withdrawn')
+  expect(w.inbox().items[0].run).toBeUndefined()
+})

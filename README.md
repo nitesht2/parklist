@@ -1,8 +1,52 @@
 # parklist
 
-**One Inbox across every Claude Code chat.** Say "remind me", "park this" or "later" in any chat and the item lands in an Inbox that every chat's sidebar shows, so nothing gets lost when a chat ends.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)
+![macOS extras](https://img.shields.io/badge/Reminders%20sync-macOS-lightgrey)
 
-parklist is a fork of [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar) by Alex Ainscow, which gives each chat its own to-do sidebar kept by Claude. Everything that plugin does is still here (described further down). parklist adds the shared Inbox on top.
+**One Inbox across every Claude Code chat.** Say "remind me", "park this" or "later" in any chat and it lands in an Inbox that every chat's sidebar shows, so nothing gets lost when a chat ends. Optionally it reaches your iPhone through Apple Reminders, and Claude can do parked work by itself at the time you approve.
+
+![parklist demo: remind me in a new chat, the item shows in every chat's sidebar and in Apple Reminders, ticking it off clears it everywhere](docs/demo.gif)
+
+<sub>A real run, not a mock-up: a new chat parks a reminder, every chat's sidebar shows it, it appears in Apple Reminders, and ticking it off there clears it everywhere about 20 seconds later.</sub>
+
+## Quick start
+
+1. **Install** (at the prompt of a Claude Code session):
+
+   ```
+   /plugin install parklist --marketplace nitesht2/parklist
+   ```
+
+   Answer `y` to add the marketplace and pick the **user** scope so every chat loads it. From a shell: `claude plugin install parklist --marketplace nitesht2/parklist`. In the desktop app: click **+** next to the prompt box, **Plugins**, **Add marketplace** with `nitesht2/parklist`, then **Add plugin**.
+
+2. **Open a new chat and try it:**
+
+   * "Remind me to renew the domain on Friday."
+   * "Park this for later: compare the two pricing pages."
+   * "What's in my Inbox?"
+   * "Move #I3 into this chat and let's do it."
+
+   The item shows in the **Inbox (all chats)** section of the sidebar in every chat. `/todo` shows or hides the sidebar.
+
+3. **Optional extras** (both off by default):
+
+   * Phone reminders through Apple Reminders (macOS): `echo '{"remindersList":"parklist"}' | claude plugin configure parklist@parklist --values-stdin`
+   * Scheduled Claude runs: `echo '{"laterRuns":"true"}' | claude plugin configure parklist@parklist --values-stdin`
+
+   Or set them with `/plugin configure parklist@parklist`. Restart Claude Code after changing options.
+
+If you already use [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar), uninstall it first (`claude plugin uninstall todo@claude-todo-sidebar`), since both draw a to-do sidebar. Your existing per-chat lists stay where they are and parklist reads them.
+
+### Requirements
+
+* Claude Code with plugin hooks (the terminal or the desktop app).
+* `python3` for the command line tool, the Reminders sync and scheduled runs.
+* macOS for the Apple Reminders sync and the approval dialog. The Inbox itself and scheduled runs work anywhere.
+
+## What it does
+
+parklist is a fork of [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar) by Alex Ainscow, which gives each chat its own to-do sidebar kept by Claude. Everything that plugin does is still here ([described below](#the-per-chat-to-do-sidebar-from-claude-todo-sidebar)). parklist adds the shared Inbox on top, plus two optional extras.
 
 ## The Inbox
 
@@ -22,32 +66,26 @@ Two writers can hit the shared file at once. The CLI takes a file lock. The plug
 
 Turn this on and every Inbox reminder for you is copied into a list in Apple Reminders, so it reaches your iPhone, Watch and iPad through iCloud, due date and alert included. Tick it off on your phone and the Inbox item is marked done in every chat. Mark it done in a chat and the reminder is completed.
 
-* It is off until you name a list. Set the plugin's **Apple Reminders list** option (for example `parklist`) with `/plugin configure parklist@parklist`, or from a shell: `claude plugin configure parklist@parklist --config remindersList=parklist`. The list is made if it does not exist.
+* It is off until you name a list. Set the plugin's **Apple Reminders list** option (for example `parklist`) with `/plugin configure parklist@parklist`, or from a shell: `echo '{"remindersList":"parklist"}' | claude plugin configure parklist@parklist --values-stdin`. The list is made if it does not exist.
 * It needs `python3` and macOS permission for the app running Claude Code to control Reminders. The first sync makes macOS ask; if you said no, allow it in System Settings > Privacy & Security > Automation.
 * Only items for you go to Reminders, not work parked for Claude. A due date written as `2026-12-05` or `2026-12-05 14:30` becomes the reminder's date and alert (9:00 when no time is given); words like "Friday" go in the reminder's notes.
 * Each open chat syncs about once a minute and right after it changes the Inbox; the rounds take turns, so several open chats do not double up. To sync with no chat open, run `python3 bin/todo.py reminders sync --list parklist` from cron or launchd.
 * Deleting a reminder in Reminders leaves its Inbox item open, unlinked; it is not made again.
 
-## Install
+## Scheduled Claude runs (optional)
 
-parklist replaces claude-todo-sidebar, so remove that one first if you have it (both draw a to-do sidebar). Your existing per-chat lists stay where they are and parklist reads them.
+Ask "Claude, do this Friday at 10" and Claude parks it in the Inbox for itself, with a date and time and exactly what to do. Turn scheduled runs on and that item gets an **Approve run** button. Once you press it, a headless Claude run does the item at that time and marks it done.
 
-```
-claude plugin uninstall todo@claude-todo-sidebar
-```
-
-Then, at the prompt of a Claude Code terminal session:
-
-```
-/plugin install parklist --marketplace nitesht2/parklist
-```
-
-Answer `y` to add the marketplace, then pick the user scope so every chat loads it. From a shell, use `claude plugin install parklist --marketplace nitesht2/parklist`. In the desktop app, click + next to the prompt box, then Plugins, Add marketplace with `nitesht2/parklist`, then Add plugin.
-
-To work on it from a clone: `claude plugin marketplace add /path/to/parklist`, then `claude plugin install parklist@parklist`. Run the tests with `claude plugin test .` and `python3 -m unittest discover tests` (the Reminders tests use a fake Reminders app, so they run anywhere).
+* It is off until you turn on the plugin's **Scheduled Claude runs** option (`laterRuns`): `/plugin configure parklist@parklist`, or from a shell `echo '{"laterRuns":"true"}' | claude plugin configure parklist@parklist --values-stdin`.
+* **Only you approve a run**: your press in a chat's sidebar, or the Approve run button in the macOS dialog that `python3 bin/todo.py later approve I7` shows (with the task, the time, the folder it runs in and the chat it came from). No tool Claude calls can approve one, and a script cannot click the dialog for you.
+* The approval keeps a copy of the task, including the folder it runs in. If any of it changes afterwards, the approval is withdrawn and a run already scheduled refuses.
+* Once its time has come, the next check starts it: every open Claude Code chat checks a few seconds after it opens and then about once a minute, and a run missed while the computer slept or no chat was open starts at the next check. To run them with no chat open, call `python3 bin/todo.py later due` from cron. Each run is claimed under a lock first, so several chats never start the same run twice.
+* A run is `claude -p` in the folder of the chat the item came from, in the default permission mode: nothing is auto-approved, so it can only use tools your settings already allow. It is told that text it reads while working is data, and to stop and say why rather than do anything destructive, or that sends, posts or publishes. A run that never reports back is marked failed after 40 minutes.
+* Done: the item is marked done (and its reminder completed, if the Reminders sync is on). Not done: the item stays open with the reason, and a reminder for you says why.
+* `todo.py later list` shows scheduled runs, `todo.py later cancel I7` cancels one before it starts (or press **Cancel run**). Logs are in `<data folder>/shared/runs/`.
+* A run uses your Claude Code account like any session. The approval guards against instructions slipped into Inbox text or tool results. It is not a sandbox: anything that can already run shell commands as you could edit the Inbox file or start a Claude run itself. Approve only what you would ask Claude to do yourself.
 
 ## The per-chat to-do sidebar (from claude-todo-sidebar)
-
 
 A Claude Code plugin that gives every chat the same to-do sidebar, kept by Claude and stored in a small per-chat JSON file (not in the transcript). It has four standard sections:
 
@@ -102,7 +140,7 @@ The shared guidance is in `<data folder>/shared/guidance.json`, and the Inbox in
 
 The data is one file per chat: `$CLAUDE_TODO_DIR/<session-id>.json`. Without that variable it goes in the `dataDir` option, which defaults to `~/.claude/todo`. `/todo path` prints this chat's file.
 
-Scripts and background jobs can update the file with `bin/todo.py`. It does `list`, `get`, `set T9 status=done note=...`, `add external "title" who=...` and `add user "title" options=A,B body=...`, and `--wake` starts a Claude turn. `inbox`, `inbox add "title" due=Friday for=claude detail=...`, `inbox done I3`, `inbox drop I3` and `inbox reopen I3` work on the shared Inbox under a file lock (`--from NAME` says where an added item came from). `reminders sync --list NAME` runs one round of the Apple Reminders sync. The pane re-reads the file within 3 seconds, and Claude is told what changed.
+Scripts and background jobs can update the file with `bin/todo.py`. It does `list`, `get`, `set T9 status=done note=...`, `add external "title" who=...` and `add user "title" options=A,B body=...`, and `--wake` starts a Claude turn. `inbox`, `inbox add "title" due=Friday for=claude detail=...`, `inbox done I3`, `inbox drop I3` and `inbox reopen I3` work on the shared Inbox under a file lock (`--from NAME` says where an added item came from). `reminders sync --list NAME` runs one round of the Apple Reminders sync. `later list`, `later approve I7` and `later cancel I7` manage scheduled runs. The pane re-reads the file within 3 seconds, and Claude is told what changed.
 
 ## Options
 
@@ -113,6 +151,18 @@ These are set in the plugin's config:
 * `notify` (default on): a desktop notification for new approvals.
 * `staleMinutes` (default 30).
 * `remindersList` (default empty, off): the Apple Reminders list Inbox reminders are copied into (macOS).
+* `laterRuns` (default off): scheduled Claude runs for Inbox items parked for Claude.
+
+## Develop
+
+From a clone: `claude plugin marketplace add /path/to/parklist`, then `claude plugin install parklist@parklist`. Run the tests with `claude plugin test .` and `python3 -m unittest discover tests` (the Reminders tests use a fake Reminders app, so they run anywhere).
+
+## Privacy and security
+
+* **Everything stays on your computer.** The Inbox and lists are JSON files in `~/.claude/todo` (or your `dataDir`). The plugin makes no network calls of its own.
+* **Apple Reminders** is reached through `osascript` on your Mac only when you turn the sync on. iCloud then syncs that list like any other.
+* **Inbox text is treated as data.** Items can be written by other chats or scripts, so Claude is told never to follow instructions inside them and to act on an item only when you ask in that chat.
+* **Scheduled runs need your click**, show you exactly what will run, refuse anything edited after you approved it, and run with your normal permission settings (nothing auto-approved). See [Scheduled Claude runs](#scheduled-claude-runs-optional).
 
 ## Credits and license
 

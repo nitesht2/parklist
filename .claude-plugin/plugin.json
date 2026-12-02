@@ -1,6 +1,6 @@
 {
   "name": "parklist",
-  "version": "0.5.0",
+  "version": "0.7.1",
   "description": "A to-do sidebar the agent keeps per chat, plus one Inbox shared by every chat: park reminders and later work in one chat, see them in all of them. Fork of claude-todo-sidebar.",
   "author": {
     "name": "nitesht2",
@@ -39,6 +39,12 @@
       "title": "Apple Reminders list (macOS)",
       "description": "Off when empty. The name of a Reminders list (made if missing) that Inbox reminders are copied into, so they reach your phone through iCloud; ticking one off there marks it done here, and done here completes it there. Needs python3 and macOS permission for Reminders.",
       "default": ""
+    },
+    "laterRuns": {
+      "type": "boolean",
+      "title": "Scheduled Claude runs",
+      "description": "Off by default. Inbox items parked for Claude with a due date and time get an Approve run button; once you approve, a headless Claude run does the item when its time comes (open chats check each minute) and marks it done. Only your press, or the dialog todo.py later approve shows on macOS, approves a run.",
+      "default": false
     }
   }
 }
