@@ -18,7 +18,7 @@ seconds of a change, and Claude hears of every status change made here.
   todo.py inbox add "Call the bank" due=Friday [for=claude] [detail=...]
   todo.py inbox done I3                 (or drop I3, reopen I3)
   todo.py reminders sync --list parklist  mirror the Inbox to Apple Reminders (macOS)
-  todo.py later approve I7              approve a scheduled Claude run (asks you to type yes)
+  todo.py later approve I7              approve a scheduled Claude run (in a dialog you click)
   todo.py later list | cancel I7        scheduled runs; (run I7 and schedule I7 are for the job and the pane)
 
 -s defaults to the most recently changed file. --wake starts a Claude turn
@@ -239,19 +239,9 @@ def later(args):
     if not args.id:
         sys.exit(f"later {args.action} needs an Inbox id (I7)")
     if args.action == "approve":
-        # Only the person, at a real terminal: not a script, not Claude's shell tool.
-        if not (sys.stdin.isatty() and sys.stdout.isatty()):
-            sys.exit("later approve needs a terminal you type in; or press Approve run in a chat's sidebar")
-        i = parklist_later.find(load_inbox(), args.id)
-        bad = parklist_later.why_not_runnable(i, require_approval=False)
-        if bad:
-            sys.exit(f"cannot approve {args.id}: {bad}")
-        print(f"Claude will run this at {i['due']} in a headless session:\n\n  {i['title']}")
-        if i.get("detail"):
-            print("\n  " + i["detail"].replace("\n", "\n  "))
-        if input("\nType yes to approve: ").strip().lower() != "yes":
-            sys.exit("not approved")
-        err = parklist_later.approve(d, args.id, "terminal") or parklist_later.schedule(d, args.id)
+        # Only the person: a macOS dialog they click, which no script can answer for them.
+        print(f"Showing a dialog to approve {args.id}...")
+        err = parklist_later.approve_with_dialog(d, args.id) or parklist_later.schedule(d, args.id)
     elif args.action == "schedule":
         err = parklist_later.schedule(d, args.id)
     elif args.action == "cancel":

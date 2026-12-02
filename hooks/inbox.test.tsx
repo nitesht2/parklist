@@ -309,7 +309,7 @@ test('only the person approves a run; editing the item withdraws it', { options:
   await ui.press({ key: 'irun:I1' })
   const run = w.inbox().items[0].run
   expect([run.state, run.by, run.at]).toEqual(['approved', 'pane', '2026-12-04 10:30'])
-  expect(run.snapshot).toEqual({ title: 'Summarise the PRs', detail: 'one line each', due: '2026-12-04 10:30', for: 'claude' })
+  expect(run.snapshot).toEqual({ title: 'Summarise the PRs', detail: 'one line each', due: '2026-12-04 10:30', for: 'claude', cwd: '/work/proj', chat: 'proj' })
   expect(runs.at(-1)!.slice(-3)).toEqual(['later', 'schedule', 'I1'])
   await ui.unmount()
 

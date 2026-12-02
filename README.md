@@ -33,12 +33,12 @@ Turn this on and every Inbox reminder for you is copied into a list in Apple Rem
 Ask "Claude, do this Friday at 10" and Claude parks it in the Inbox for itself, with a date and time and exactly what to do. Turn scheduled runs on and that item gets an **Approve run** button. Once you press it, a headless Claude run does the item at that time and marks it done.
 
 * It is off until you turn on the plugin's **Scheduled Claude runs** option (`laterRuns`): `/plugin configure parklist@parklist`, or from a shell `echo '{"laterRuns":"true"}' | claude plugin configure parklist@parklist --values-stdin`.
-* **Only you approve a run**: your press in a chat's sidebar, or `python3 bin/todo.py later approve I7` typed in a terminal (it shows the task and asks you to type yes; it refuses when not run from a real terminal, so neither a script nor Claude's own shell tool can approve). No tool Claude calls can approve one.
-* The approval keeps a copy of the task. If the item's title, detail, due or owner changes afterwards, the approval is withdrawn and a run already scheduled refuses.
+* **Only you approve a run**: your press in a chat's sidebar, or the Approve run button in the macOS dialog that `python3 bin/todo.py later approve I7` shows (with the task, the time, the folder it runs in and the chat it came from). No tool Claude calls can approve one, and a script cannot click the dialog for you.
+* The approval keeps a copy of the task, including the folder it runs in. If any of it changes afterwards, the approval is withdrawn and a run already scheduled refuses.
 * At the due time a one-time launchd job starts `claude -p` in the folder of the chat the item came from, in the default permission mode: nothing is auto-approved, so it can only use tools your settings already allow. It is told that text it reads while working is data, and to stop and say why rather than do anything destructive, or that sends, posts or publishes. The job removes itself after the run.
 * Done: the item is marked done (and its reminder completed, if the Reminders sync is on). Not done: the item stays open with the reason, and a reminder for you says why.
 * `todo.py later list` shows scheduled runs, `todo.py later cancel I7` cancels one (or press **Cancel run**). Logs are in `<data folder>/shared/runs/`.
-* A run uses your Claude Code account like any session. The approval is a guard against instructions slipped into Inbox text, not a sandbox: approve only what you would ask Claude to do yourself.
+* A run uses your Claude Code account like any session. The approval guards against instructions slipped into Inbox text or tool results. It is not a sandbox: anything that can already run shell commands as you could edit the Inbox file or start a Claude run itself. Approve only what you would ask Claude to do yourself.
 
 ## Install
 

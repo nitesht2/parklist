@@ -166,7 +166,14 @@ export function updateInbox(src: Inbox, inputs: readonly Input[], now: string, w
 }
 
 /** The item's task as the person approves it; a run refuses when it no longer matches. */
-export const runSnapshot = (i: InboxItem) => ({ title: i.title, detail: i.detail ?? '', due: i.due ?? '', for: i.for })
+export const runSnapshot = (i: InboxItem) => ({
+  title: i.title,
+  detail: i.detail ?? '',
+  due: i.due ?? '',
+  for: i.for,
+  cwd: i.from.cwd ?? '',
+  chat: i.from.title ?? '',
+})
 const runChanged = (i: InboxItem) => JSON.stringify(runSnapshot(i)) !== JSON.stringify(i.run?.snapshot ?? null)
 
 /** A due the scheduler takes: YYYY-MM-DD with an optional HH:MM. */

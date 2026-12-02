@@ -115,7 +115,7 @@ export type InboxItem = {
   run?: {
     approved?: string
     by?: string
-    snapshot?: { title: string; detail: string; due: string; for: string }
+    snapshot?: { title: string; detail: string; due: string; for: string; cwd: string; chat: string }
     at?: string
     state?: 'approved' | 'scheduled' | 'running' | 'done' | 'failed' | 'refused'
     job?: string

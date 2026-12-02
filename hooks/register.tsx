@@ -1323,6 +1323,7 @@ export const register: Register = (on, options: PluginOptions) => {
         {i.reminder?.id && !i.reminder.gone ? <Text dimColor wrap="wrap">In Apple Reminders ({cfg.remindersList || 'sync off'})</Text> : null}
         {i.reminder?.gone ? <Text dimColor wrap="wrap">Its reminder was deleted in Apple Reminders</Text> : null}
         {i.run ? <Text color={i.run.state === 'failed' || i.run.state === 'refused' ? 'error' : 'suggestion'} wrap="wrap">Scheduled run: {i.run.state}{i.run.at ? ` (${i.run.at})` : ''}</Text> : null}
+        {cfg.laterRuns && i.for === 'claude' && !i.run && schedulable(i.due) ? <Text dimColor wrap="wrap">Approve run: Claude does this at {i.due}, on its own, in {i.from.cwd || 'your home folder'}.</Text> : null}
         {cfg.laterRuns && i.for === 'claude' && !i.run && !schedulable(i.due) ? <Text dimColor wrap="wrap">Give it a date and time (YYYY-MM-DD HH:MM) to schedule a run.</Text> : null}
         <Text dimColor wrap="wrap">
           {i.for === 'claude' ? 'For Claude, later' : 'Reminder for you'} · parked in "{i.from.title}" · {ago(i.created, nowMs)} ago
