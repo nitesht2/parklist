@@ -6,7 +6,7 @@ The full detail behind the [README](../README.md): how the shared Inbox works, t
 
 * **One list for all chats.** It lives in `<data folder>/shared/inbox.json`, next to the per-chat files, and every chat's sidebar re-reads it every 3 seconds. Add something in one chat and it shows in all the others.
 * **Two kinds of item.** A reminder for you (`for: user`, drawn with ✉) or work for Claude to pick up later (`for: claude`, drawn with ◇). An item can carry a due date or your own words for when ("Friday").
-* **It remembers where it came from.** Each item records the chat it was parked in, so you can find the context later.
+* **It remembers where it came from.** Each item records the chat it was parked in: the chat's list title (or the start of its first message, or its folder), a short chat id, and the folder. Open an item to see them. **Copy resume command** (`r`) copies `claude --resume <id>` with a `cd` into that folder; paste it in a terminal to reopen that exact chat, even after it was archived in the app. You never need the original chat to finish an item: **Move here** works from any chat, and the item keeps living in the Inbox whatever happens to the chat it came from.
 * **Claude knows the rule.** When you say "remind me", "park this", "later", "don't let me forget" or "next week", Claude adds it to the Inbox instead of the current chat's list.
 * **Move items in and out.** Open an Inbox item in the sidebar and press **Move here** (`m`) to make it a task in the current chat, **Done** (`x`) when it is finished, or **Drop**. Claude can also park items from a chat's list into the Inbox, and take them back.
 * **Scripts can post to it.** `bin/todo.py inbox add "Call the bank" due=Friday` works from a shell, cron job or scheduled task (see Data).

@@ -50,6 +50,9 @@ import {
   normalizeInbox,
   takeFromInbox,
   updateInbox,
+  originLine,
+  resumeCommand,
+  startedSnippet,
 } from './inbox'
 import type { InboxOutcome } from './inbox'
 
@@ -570,7 +573,21 @@ async function origin($: EngineInterface): Promise<Origin> {
   const db = (await read($, board)).db
   const cwd = await $.session.cwd()
   const base = cwd.replace(/\/+$/, '').split('/').pop() || cwd
-  return { session: await $.session.id(), title: db?.title || base, cwd }
+  const started = await firstMessage($)
+  return { session: await $.session.id(), title: db?.title || started || base, cwd, ...(started ? { started } : {}) }
+}
+
+// The start of this chat's first message from the person, so an Inbox item can
+// name the chat in words the person recognises. Undefined when it can't be read.
+async function firstMessage($: EngineInterface): Promise<string | undefined> {
+  try {
+    const msgs = await $.session.messages()
+    if (!Array.isArray(msgs)) return undefined
+    const first = msgs.find(m => m.role === 'user' && typeof m.text === 'string' && m.text.trim() && !m.text.trim().startsWith('<'))
+    return startedSnippet(first?.text)
+  } catch {
+    return undefined
+  }
 }
 
 // Moves Inbox items into this chat's list; the person or Claude asked. Returns
@@ -1104,6 +1121,7 @@ export const register: Register = (on, options: PluginOptions) => {
     const ib = await read($, inbox)
     const inboxNow = ib.items.filter(inboxOpen).sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)))
     const nowMs = await $.clock.now()
+    const me = await $.session.id()
     const db = b.db
     const items = db?.items ?? []
     const n = db ? counts(db) : undefined
@@ -1386,8 +1404,9 @@ export const register: Register = (on, options: PluginOptions) => {
         {cfg.laterRuns && i.for === 'claude' && !i.run && schedulable(i.due) ? <Text dimColor wrap="wrap">Approve run: Claude does this at {i.due}, on its own, in {i.from.cwd || 'your home folder'}.</Text> : null}
         {cfg.laterRuns && i.for === 'claude' && !i.run && !schedulable(i.due) ? <Text dimColor wrap="wrap">Give it a date and time (YYYY-MM-DD HH:MM) to schedule a run.</Text> : null}
         <Text dimColor wrap="wrap">
-          {i.for === 'claude' ? 'For Claude, later' : 'Reminder for you'} · parked in "{i.from.title}" · {ago(i.created, nowMs)} ago
+          {i.for === 'claude' ? 'For Claude, later' : 'Reminder for you'} · {ago(i.created, nowMs)} ago
         </Text>
+        <Text dimColor wrap="wrap">Parked in {originLine(i.from, me)}</Text>
         {(i.refs ?? []).map((r, k) =>
           r.url ? (
             <Box key={`r:${i.id}:${k}`}>
@@ -1407,6 +1426,17 @@ export const register: Register = (on, options: PluginOptions) => {
           ) : null}
           {i.run && (i.run.state === 'approved' || i.run.state === 'scheduled') ? (
             <Button key={`icancel:${i.id}`} label="Cancel run" onPress={() => inboxAct($, i.id, 'cancel')} />
+          ) : null}
+          {resumeCommand(i.from) && i.from.session !== me ? (
+            <Button
+              key={`iresume:${i.id}`}
+              label="Copy resume command"
+              hotkey="r"
+              onPress={async press => {
+                const r = await $.ui.copy({ text: resumeCommand(i.from) ?? '', surface: press.surface })
+                $.ui.toast(r.isCopied ? `Copied. Paste it in a terminal to reopen the chat #${i.id} came from, even if it is archived.` : `copy failed: ${r.reason}`)
+              }}
+            />
           ) : null}
           <Button
             key={`icopy:${i.id}`}
