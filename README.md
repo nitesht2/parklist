@@ -64,6 +64,7 @@ parklist is built on [claude-todo-sidebar](https://github.com/aainscow/claude-to
 * **Inbox (all chats)**: everything you parked, from any chat. ✉ means a reminder for you, ◇ means work for Claude to pick up later. Each item remembers which chat it came from.
 * Open an item to **Move here** (make it a task in this chat), mark it **Done**, or **Drop** it.
 * Items past their due date turn **red** and say "overdue" (only for real dates like `2026-12-05`; a due like "Friday" stays as written).
+* Items can carry a **tag** such as `#work` or `#jobs`. Ask "what's in my Inbox for work?" to see just those.
 * **Once a day**, the first chat you open shows a short line: how many Inbox items are open and which are due today or overdue. Turn it off with the **Morning summary** option.
 * The rest of the sidebar is this chat's own list: Claude's tasks, things waiting on you (with **OK** and **Discuss** buttons), things Claude is waiting for, and blockers in red.
 * Every Inbox item has a number, shown next to it in the sidebar: I1, I2, I3 and so on. Type `#I3` in a message to point Claude at item I3.

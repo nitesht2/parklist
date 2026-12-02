@@ -375,3 +375,29 @@ test('the morning summary can be turned off', { options: { dailySummary: false }
   expect(w.toasts.filter(t => t.startsWith('Inbox today:'))).toEqual([])
   expect(w.files.has('/data/shared/daily.json')).toBe(false)
 })
+
+test('a tag groups Inbox items and filters the list', async ($, on) => {
+  const w = world(on)
+  on('prompt.compose', () => ({ sections: [] }))
+  await $.session.start(start)
+  expect(await protocol($)).toContain('give it a short tag')
+  const added = text(await $.tool.call({
+    tool: 'mcp__parklist__inbox_add',
+    items: [{ title: 'Post the carousel', tag: '#Work' }, { title: 'Send the cover letter', tag: 'jobs' }, { title: 'Odd', tag: 'two words' }],
+  }))
+  expect(added).toContain('I3: tag "two words": use lowercase letters')
+  expect(w.inbox().items.map((i: { tag?: string }) => i.tag ?? null)).toEqual(['work', 'jobs', null])
+  expect(added).toContain('Tags: #jobs #work')
+
+  const only = text(await $.tool.call({ tool: 'mcp__parklist__inbox_list', tag: 'work' }))
+  expect(only).toContain('(showing #work)')
+  expect(only).toContain('I1 [inbox/user todo] Post the carousel — #work')
+  expect(only).not.toContain('cover letter')
+
+  await $.tool.call({ tool: 'mcp__parklist__inbox_update', updates: [{ id: 'I2', tag: '' }, { id: 'I3', tag: 'home' }] })
+  expect(w.inbox().items.map((i: { tag?: string }) => i.tag ?? null)).toEqual(['work', null, 'home'])
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /#work/ }))?.text).toContain('#work')
+  await ui.unmount()
+})

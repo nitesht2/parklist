@@ -22,6 +22,13 @@ const FOR: readonly InboxFor[] = ['user', 'claude']
 const STATUSES = ['todo', 'done', 'dropped'] as const
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
+const TAG = /^[a-z0-9][a-z0-9-]{0,23}$/
+/** A tag as stored: lowercased, a leading # dropped; undefined for an empty one; an error message for a bad one. */
+export function tagOf(v: unknown): { tag?: string; error?: string } {
+  const t = str(v)?.trim().replace(/^#/, '').toLowerCase()
+  if (!t) return {}
+  return TAG.test(t) ? { tag: t } : { error: `tag "${t}": use lowercase letters, digits and dashes, up to 24 characters` }
+}
 const cap = (v: string, n: number) => (v.length > n ? `${v.slice(0, n - 1)}…` : v)
 export const inboxId = (v: unknown) => String(v ?? '').trim().replace(/^#/, '').toUpperCase()
 
@@ -103,6 +110,9 @@ export function addToInbox(src: Inbox, inputs: readonly Input[], from: Origin, n
     if (detail) item.detail = cap(detail, MAX_DETAIL)
     const due = str(input.due)?.trim()
     if (due) item.due = due
+    const tag = tagOf(input.tag)
+    if (tag.error) out.warnings.push(`${item.id}: ${tag.error}; added without a tag`)
+    else if (tag.tag) item.tag = tag.tag
     const refs = Array.isArray(input.refs) ? input.refs.map(refOf).filter((r): r is Ref => !!r) : []
     if (refs.length) item.refs = refs
     stamp(item, now, by, `added in "${from.title}"`)
@@ -134,6 +144,15 @@ export function updateInbox(src: Inbox, inputs: readonly Input[], now: string, w
       if (v === '') delete i[f]
       else i[f] = cap(v.trim(), f === 'detail' ? MAX_DETAIL : MAX_TITLE)
       notes.push(`${f} ${v ? 'set' : 'cleared'}`)
+    }
+    if (input.tag !== undefined) {
+      const tag = tagOf(input.tag)
+      if (tag.error) out.errors.push(`${id}: ${tag.error}`)
+      else if (tag.tag !== i.tag) {
+        if (tag.tag) i.tag = tag.tag
+        else delete i.tag
+        notes.push(tag.tag ? `tagged ${tag.tag}` : 'tag cleared')
+      }
     }
     const who = str(input.for)
     if (who !== undefined) {
@@ -218,7 +237,7 @@ export function inboxInputOf(i: Item): Input {
 
 /** An Inbox item as it comes into a chat's list: Claude's task when it is for Claude, else the person's action. */
 export function chatInputOf(i: InboxItem, section?: string): Input {
-  const origin = `From the Inbox (${i.id}), parked in "${i.from.title}"${i.due ? `, due ${i.due}` : ''}.`
+  const origin = `From the Inbox (${i.id}${i.tag ? `, #${i.tag}` : ''}), parked in "${i.from.title}"${i.due ? `, due ${i.due}` : ''}.`
   return {
     section: section ?? (i.for === 'claude' ? 'claude' : 'user'),
     ...(section === undefined && i.for === 'user' ? { kind: 'action' } : {}),
@@ -253,6 +272,7 @@ export function isOverdue(i: InboxItem, nowMs: number): boolean {
 export function inboxLine(i: InboxItem, nowMs?: number): string {
   const parts = [`${i.id} [inbox/${i.for} ${i.status}${nowMs !== undefined && isOverdue(i, nowMs) ? ', OVERDUE' : ''}] ${i.title}`]
   if (i.due) parts.push(`due ${i.due}`)
+  if (i.tag) parts.push(`#${i.tag}`)
   parts.push(`from "${i.from.title}"`)
   return parts.join(' — ')
 }
@@ -267,12 +287,15 @@ export function describeInbox(i: InboxItem): string {
   return out.join('\n')
 }
 
-export function inboxOverview(ib: Inbox, opts: { includeDone?: boolean; for?: string; nowMs?: number } = {}): string {
+export function inboxOverview(ib: Inbox, opts: { includeDone?: boolean; for?: string; tag?: string; nowMs?: number } = {}): string {
   const open = ib.items.filter(inboxOpen)
-  const shown = ib.items.filter(i => (opts.includeDone || inboxOpen(i)) && (!opts.for || i.for === opts.for))
+  const tag = tagOf(opts.tag).tag
+  const shown = ib.items.filter(i => (opts.includeDone || inboxOpen(i)) && (!opts.for || i.for === opts.for) && (!tag || i.tag === tag))
   const head = `Inbox (shared by every chat): ${open.filter(i => i.for === 'user').length} reminders for the person, ` +
     `${open.filter(i => i.for === 'claude').length} for Claude later, ${ib.items.length - open.length} done/dropped`
-  return [head, DATA_NOTE, ...(shown.length ? shown.map(i => '  ' + inboxLine(i, opts.nowMs)) : ['  (empty)'])].join('\n')
+  const tags = [...new Set(ib.items.filter(inboxOpen).map(i => i.tag).filter((t): t is string => !!t))].sort()
+  return [head + (tag ? ` (showing #${tag})` : ''), ...(tags.length && !tag ? [`Tags: ${tags.map(t => `#${t}`).join(' ')}`] : []), DATA_NOTE,
+    ...(shown.length ? shown.map(i => '  ' + inboxLine(i, opts.nowMs)) : [tag ? `  (nothing tagged #${tag})` : '  (empty)'])].join('\n')
 }
 
 /** The short Inbox note on the chat list's overview: the open items, at most `max`. */
