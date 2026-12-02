@@ -2,6 +2,8 @@
 
 **One Inbox across every Claude Code chat.** Say "remind me", "park this" or "later" in any chat and the item lands in an Inbox that every chat's sidebar shows, so nothing gets lost when a chat ends.
 
+![parklist demo: remind me in a new chat, the item shows in every chat's sidebar and in Apple Reminders, ticking it off clears it everywhere](docs/demo.gif)
+
 parklist is a fork of [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar) by Alex Ainscow, which gives each chat its own to-do sidebar kept by Claude. Everything that plugin does is still here (described further down). parklist adds the shared Inbox on top.
 
 ## The Inbox
