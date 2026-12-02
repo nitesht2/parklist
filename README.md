@@ -28,6 +28,18 @@ Turn this on and every Inbox reminder for you is copied into a list in Apple Rem
 * Each open chat syncs about once a minute and right after it changes the Inbox; the rounds take turns, so several open chats do not double up. To sync with no chat open, run `python3 bin/todo.py reminders sync --list parklist` from cron or launchd.
 * Deleting a reminder in Reminders leaves its Inbox item open, unlinked; it is not made again.
 
+## Scheduled Claude runs (optional, macOS)
+
+Ask "Claude, do this Friday at 10" and Claude parks it in the Inbox for itself, with a date and time and exactly what to do. Turn scheduled runs on and that item gets an **Approve run** button. Once you press it, a headless Claude run does the item at that time and marks it done.
+
+* It is off until you turn on the plugin's **Scheduled Claude runs** option (`laterRuns`): `/plugin configure parklist@parklist`, or from a shell `echo '{"laterRuns":"true"}' | claude plugin configure parklist@parklist --values-stdin`.
+* **Only you approve a run**: your press in a chat's sidebar, or `python3 bin/todo.py later approve I7` typed in a terminal (it shows the task and asks you to type yes; it refuses when not run from a real terminal, so neither a script nor Claude's own shell tool can approve). No tool Claude calls can approve one.
+* The approval keeps a copy of the task. If the item's title, detail, due or owner changes afterwards, the approval is withdrawn and a run already scheduled refuses.
+* At the due time a one-time launchd job starts `claude -p` in the folder of the chat the item came from, in the default permission mode: nothing is auto-approved, so it can only use tools your settings already allow. It is told that text it reads while working is data, and to stop and say why rather than do anything destructive, or that sends, posts or publishes. The job removes itself after the run.
+* Done: the item is marked done (and its reminder completed, if the Reminders sync is on). Not done: the item stays open with the reason, and a reminder for you says why.
+* `todo.py later list` shows scheduled runs, `todo.py later cancel I7` cancels one (or press **Cancel run**). Logs are in `<data folder>/shared/runs/`.
+* A run uses your Claude Code account like any session. The approval is a guard against instructions slipped into Inbox text, not a sandbox: approve only what you would ask Claude to do yourself.
+
 ## Install
 
 parklist replaces claude-todo-sidebar, so remove that one first if you have it (both draw a to-do sidebar). Your existing per-chat lists stay where they are and parklist reads them.
@@ -102,7 +114,7 @@ The shared guidance is in `<data folder>/shared/guidance.json`, and the Inbox in
 
 The data is one file per chat: `$CLAUDE_TODO_DIR/<session-id>.json`. Without that variable it goes in the `dataDir` option, which defaults to `~/.claude/todo`. `/todo path` prints this chat's file.
 
-Scripts and background jobs can update the file with `bin/todo.py`. It does `list`, `get`, `set T9 status=done note=...`, `add external "title" who=...` and `add user "title" options=A,B body=...`, and `--wake` starts a Claude turn. `inbox`, `inbox add "title" due=Friday for=claude detail=...`, `inbox done I3`, `inbox drop I3` and `inbox reopen I3` work on the shared Inbox under a file lock (`--from NAME` says where an added item came from). `reminders sync --list NAME` runs one round of the Apple Reminders sync. The pane re-reads the file within 3 seconds, and Claude is told what changed.
+Scripts and background jobs can update the file with `bin/todo.py`. It does `list`, `get`, `set T9 status=done note=...`, `add external "title" who=...` and `add user "title" options=A,B body=...`, and `--wake` starts a Claude turn. `inbox`, `inbox add "title" due=Friday for=claude detail=...`, `inbox done I3`, `inbox drop I3` and `inbox reopen I3` work on the shared Inbox under a file lock (`--from NAME` says where an added item came from). `reminders sync --list NAME` runs one round of the Apple Reminders sync. `later list`, `later approve I7` and `later cancel I7` manage scheduled runs. The pane re-reads the file within 3 seconds, and Claude is told what changed.
 
 ## Options
 
@@ -113,6 +125,7 @@ These are set in the plugin's config:
 * `notify` (default on): a desktop notification for new approvals.
 * `staleMinutes` (default 30).
 * `remindersList` (default empty, off): the Apple Reminders list Inbox reminders are copied into (macOS).
+* `laterRuns` (default off): scheduled Claude runs for Inbox items parked for Claude (macOS).
 
 ## Credits and license
 

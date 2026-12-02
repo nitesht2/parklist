@@ -111,6 +111,16 @@ export type InboxItem = {
   from: Origin
   /** Its Apple Reminders twin, when that sync is on; gone once it was deleted there. */
   reminder?: { id?: string; gone?: boolean }
+  /** A scheduled Claude run the person approved; `snapshot` is the item as approved. */
+  run?: {
+    approved?: string
+    by?: string
+    snapshot?: { title: string; detail: string; due: string; for: string }
+    at?: string
+    state?: 'approved' | 'scheduled' | 'running' | 'done' | 'failed' | 'refused'
+    job?: string
+    output?: string
+  }
   log?: LogEntry[]
   created: string
   updated: string

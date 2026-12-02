@@ -152,10 +152,37 @@ export function updateInbox(src: Inbox, inputs: readonly Input[], now: string, w
     }
     const note = str(input.note)?.trim()
     if (note) notes.push(note)
+    if (i.run && !['done', 'failed', 'refused'].includes(i.run.state ?? '') && runChanged(i)) {
+      delete i.run
+      notes.push('run approval withdrawn: the item changed')
+      out.warnings.push(`${id}: its approved run was withdrawn because the item changed; the person can approve it again`)
+    }
     if (notes.length) {
       stamp(i, now, by, notes.join('; '))
       out.touched.push(id)
     }
+  }
+  return finish(src, out, now, writer)
+}
+
+/** The item's task as the person approves it; a run refuses when it no longer matches. */
+export const runSnapshot = (i: InboxItem) => ({ title: i.title, detail: i.detail ?? '', due: i.due ?? '', for: i.for })
+const runChanged = (i: InboxItem) => JSON.stringify(runSnapshot(i)) !== JSON.stringify(i.run?.snapshot ?? null)
+
+/** A due the scheduler takes: YYYY-MM-DD with an optional HH:MM. */
+export const schedulable = (due: string | undefined) => /^\d{4}-\d{2}-\d{2}([ T]\d{1,2}:\d{2})?$/.test((due ?? '').trim())
+
+/** The person approves a run (the pane's button calls this, never a tool). */
+export function approveRun(src: Inbox, id: string, now: string, writer: string): InboxOutcome {
+  const ib = clone(src)
+  const out: InboxOutcome = { ib, touched: [], errors: [], warnings: [] }
+  const i = ib.items.find(x => x.id === inboxId(id))
+  if (!i || !inboxOpen(i) || i.for !== 'claude') out.errors.push(`${id}: only an open item for Claude can run`)
+  else if (!schedulable(i.due)) out.errors.push(`${id}: give it a due date and time (YYYY-MM-DD HH:MM) first`)
+  else {
+    i.run = { approved: now, by: 'pane', snapshot: runSnapshot(i), at: i.due, state: 'approved' }
+    stamp(i, now, 'user', `run approved for ${i.due}`)
+    out.touched.push(i.id)
   }
   return finish(src, out, now, writer)
 }

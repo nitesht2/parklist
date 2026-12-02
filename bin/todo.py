@@ -18,6 +18,8 @@ seconds of a change, and Claude hears of every status change made here.
   todo.py inbox add "Call the bank" due=Friday [for=claude] [detail=...]
   todo.py inbox done I3                 (or drop I3, reopen I3)
   todo.py reminders sync --list parklist  mirror the Inbox to Apple Reminders (macOS)
+  todo.py later approve I7              approve a scheduled Claude run (asks you to type yes)
+  todo.py later list | cancel I7        scheduled runs; (run I7 and schedule I7 are for the job and the pane)
 
 -s defaults to the most recently changed file. --wake starts a Claude turn
 when the pane sees the change (if the chat has auto-submit on).
@@ -220,6 +222,48 @@ def reminders(args):
         sys.exit(1)
 
 
+def later(args):
+    """Scheduled Claude runs for Inbox items parked for Claude."""
+    import parklist_later
+
+    d = data_dir()
+    if args.action == "list":
+        ib = load_inbox()
+        runs = [i for i in ib.get("items", []) if i.get("run")]
+        for i in runs:
+            r = i["run"]
+            print(f"{i['id']:>4} {r.get('state', '?'):<9} {i.get('due', ''):<17} {i['title']}")
+        if not runs:
+            print("no scheduled runs")
+        return
+    if not args.id:
+        sys.exit(f"later {args.action} needs an Inbox id (I7)")
+    if args.action == "approve":
+        # Only the person, at a real terminal: not a script, not Claude's shell tool.
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            sys.exit("later approve needs a terminal you type in; or press Approve run in a chat's sidebar")
+        i = parklist_later.find(load_inbox(), args.id)
+        bad = parklist_later.why_not_runnable(i, require_approval=False)
+        if bad:
+            sys.exit(f"cannot approve {args.id}: {bad}")
+        print(f"Claude will run this at {i['due']} in a headless session:\n\n  {i['title']}")
+        if i.get("detail"):
+            print("\n  " + i["detail"].replace("\n", "\n  "))
+        if input("\nType yes to approve: ").strip().lower() != "yes":
+            sys.exit("not approved")
+        err = parklist_later.approve(d, args.id, "terminal") or parklist_later.schedule(d, args.id)
+    elif args.action == "schedule":
+        err = parklist_later.schedule(d, args.id)
+    elif args.action == "cancel":
+        err = parklist_later.cancel(d, args.id)
+    else:
+        print(parklist_later.run(d, args.id))
+        return
+    if err:
+        sys.exit(f"{args.id}: {err}")
+    print(f"{args.id}: {args.action} ok")
+
+
 def is_open(i):
     return i.get("status") not in ("done", "dropped")
 
@@ -289,6 +333,9 @@ def main():
     rm.add_argument("action", choices=["sync"])
     rm.add_argument("--list", required=True, help="the Reminders list to use; made if missing")
     rm.add_argument("--min-seconds", type=float, default=0, help="skip if the last round was this recent")
+    lt = sub.add_parser("later", help="scheduled Claude runs for Inbox items parked for Claude")
+    lt.add_argument("action", choices=["list", "approve", "schedule", "run", "cancel"])
+    lt.add_argument("id", nargs="?")
     gd = sub.add_parser("guidance")
     gd.add_argument("action", nargs="?", default="show", choices=["show", "add", "rm"])
     gd.add_argument("text", nargs="?", default="")
@@ -305,6 +352,10 @@ def main():
 
     if a.cmd == "reminders":
         reminders(a)
+        return
+
+    if a.cmd == "later":
+        later(a)
         return
 
     if a.cmd == "guidance":
