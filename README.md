@@ -30,6 +30,8 @@ Say "remind me", "park this" or "later" in any chat and it lands in a shared Inb
 
    Answer `y` to add the marketplace, then pick **user** so it works in every chat.
 
+   Or ask Claude: paste **"Install the parklist plugin from github.com/nitesht2/parklist for every chat"** into any Claude Code chat. The exact commands for it are in [CLAUDE.md](CLAUDE.md#installing-it-for-a-user).
+
    <details>
    <summary>Other ways to install</summary>
 
@@ -124,7 +126,7 @@ echo '{"laterRuns":"true"}' | claude plugin configure parklist@parklist --values
 
 The full detail is in **[docs/REFERENCE.md](docs/REFERENCE.md)**: how the Inbox works, sync timing, the command line tool for scripts and cron, keyboard keys, Claude's tools, data files, all options, and how to develop and test.
 
-Issues and pull requests are welcome.
+Issues and pull requests are welcome. Coding agents: start with [CLAUDE.md](CLAUDE.md) (also linked from [AGENTS.md](AGENTS.md) and [llms.txt](llms.txt)).
 
 ## Credits and license
 
