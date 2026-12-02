@@ -153,4 +153,4 @@ Issues and pull requests are welcome. Coding agents: start with [CLAUDE.md](CLAU
 
 ## Credits and license
 
-Built on [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar) by Alex Ainscow (MIT). The per-chat sidebar is his work; the shared Inbox and its extras are added here. MIT, see [LICENSE](LICENSE).
+Built on [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar) by Alex Ainscow. MIT, see [LICENSE](LICENSE).
