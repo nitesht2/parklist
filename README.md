@@ -28,7 +28,7 @@ Say "remind me", "park this" or "later" in any chat and it lands in a shared Inb
    /plugin install parklist --marketplace nitesht2/parklist
    ```
 
-   Answer `y` to add the marketplace and pick the **user** scope so every chat loads it.
+   Answer `y` to add the marketplace, then pick **user** so it works in every chat.
 
    <details>
    <summary>Other ways to install</summary>
@@ -64,7 +64,7 @@ parklist is built on [claude-todo-sidebar](https://github.com/aainscow/claude-to
 * **Inbox (all chats)**: everything you parked, from any chat. ✉ means a reminder for you, ◇ means work for Claude to pick up later. Each item remembers which chat it came from.
 * Open an item to **Move here** (make it a task in this chat), mark it **Done**, or **Drop** it.
 * The rest of the sidebar is this chat's own list: Claude's tasks, things waiting on you (with **OK** and **Discuss** buttons), things Claude is waiting for, and blockers in red.
-* Type `#I3` in a message to point Claude at an Inbox item.
+* Every Inbox item has a number, shown next to it in the sidebar: I1, I2, I3 and so on. Type `#I3` in a message to point Claude at item I3.
 
 ## Optional extras
 
@@ -106,9 +106,9 @@ echo '{"laterRuns":"true"}' | claude plugin configure parklist@parklist --values
 
 **Reminders aren't reaching my phone.** Check that the Apple Reminders list option is set, that macOS allowed Reminders access (see above), and that the list syncs through iCloud on your phone.
 
-**A scheduled run didn't start.** A run needs your **Approve run** press, and at least one Claude Code chat open at or after its time (or a cron job, see the reference). Logs are in `~/.claude/todo/shared/runs/`.
+**A scheduled run didn't start.** A run needs your **Approve run** press, and at least one Claude Code chat open at or after its time (or a scheduled script, see the reference). Logs are in `~/.claude/todo/shared/runs/`.
 
-**Where is my data?** In plain JSON files under `~/.claude/todo/` on your computer. parklist makes no network calls of its own.
+**Where is my data?** In plain text files (JSON) under `~/.claude/todo/` on your computer. parklist makes no network calls of its own.
 
 ## Privacy and security
 
