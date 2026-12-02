@@ -36,30 +36,30 @@ const TITLE = 'To-do'
 const REF = /#(T\d+)\b/gi
 
 const board = atom(
-  { plugin: 'todo', key: 'board' } as const,
+  { plugin: 'parklist', key: 'board' } as const,
   { path: '', session: '', db: null, mtimeMs: 0, error: '' } as Board,
   { shape: 'board-2' },
 )
 const view = atom(
-  { plugin: 'todo', key: 'view' } as const,
+  { plugin: 'parklist', key: 'view' } as const,
   { selected: null, discussing: null, folded: ['done', 'guidance'], compact: false, hidden: false, unplaced: false } as View,
   { shape: 'view-1' },
 )
-const guidance = atom({ plugin: 'todo', key: 'guidance' } as const, emptyGuidance() as Guidance, { shape: 'guidance-1' })
+const guidance = atom({ plugin: 'parklist', key: 'guidance' } as const, emptyGuidance() as Guidance, { shape: 'guidance-1' })
 
-export const PROTOCOL = `# To-do pane (plugin "todo")
-The person sees a to-do sidebar beside this chat. It is kept in a per-chat file, not in this transcript, and you maintain it with mcp__todo__list, mcp__todo__get, mcp__todo__add and mcp__todo__update (use these, not any built-in todo tool). It is your plan, your status report to the person and your honesty check, so update it in the same turn as the work:
+export const PROTOCOL = `# To-do pane (plugin "parklist")
+The person sees a to-do sidebar beside this chat. It is kept in a per-chat file, not in this transcript, and you maintain it with mcp__parklist__list, mcp__parklist__get, mcp__parklist__add and mcp__parklist__update (use these, not any built-in todo tool). It is your plan, your status report to the person and your honesty check, so update it in the same turn as the work:
 - Sections: "claude" for your own work. "user" for what the person must do: kind "approval" for anything you need their OK on (text to post, a push, a PR or tracker, a deletion, spending), with the exact text or action in body and why; kind "choice" when they must pick between alternatives (below); kind "action" for things only they can do. "waiting" for what you are waiting for that should arrive by itself (a CI or test run, a build, a review in progress, a background job), with who or what it is. "external" only for a blocker a human has to chase up (a VPN or system down, missing permissions or access, a run or reviewer that has stalled), with who naming the person or system; move a wait there once it stalls.
 - To have the person pick between alternatives, add a user item of kind "choice" with options: 2 to 4 short button labels (at most 16 characters each: A / B / C, or a word or two), and put the question and what each option means in body. The pane shows one button per option, and their pick reaches you like an OK. Fewer options are better: offer only the real alternatives, not every variation. Ask one question per item: several separate requests, added together or one after another as the answers come in, usually work better than one item packed with many questions.
-- Custom sections: when a group of items fits none of these (follow-ups, ideas, things to tell someone), add a section with mcp__todo__update top-level sections [{id, title, description}] and put items in it by its id. Don't make a section for a single item.
+- Custom sections: when a group of items fits none of these (follow-ups, ideas, things to tell someone), add a section with mcp__parklist__update top-level sections [{id, title, description}] and put items in it by its id. Don't make a section for a single item.
 - Give every claude task concrete, checkable success criteria and refs to the designs, plans, PRs, trackers and files it rests on. Check each criterion with evidence as you verify it. A task is only done when every criterion passes; otherwise say what is left, or drop it with a reason.
 - Never leave a claude task you are not working on waiting on nothing: the person should never have to tell you to go and do something you put aside. "It would take too long" or "later" is not a reason by itself: if you think a task is too long or too big to do now, add a user approval asking whether to spend that time and put it in the task's blockedBy. Queue plan steps by putting the step before in blockedBy (queued and waiting tasks show grey). Tasks that wait on nothing are flagged to the person, and you are stopped once from ending a turn while any are open: do them, give each what it waits on, or drop it with a reason.
 - Keep exactly one task "doing" while you work, with progress saying what you are on now; log notable steps with note.
 - When a task waits on an approval, an action, a wait or an external blocker, put that item's id in the task's blockedBy (or pass blocks when adding it). Blocked items show red; a task held only by waiting items (healthy, on their way) shows grey, so don't set its status to blocked. If a wait stalls, move it to external (or set it blocked) and the tasks behind it turn red. Do not ask for approval only in chat: add the approval, then wait for it.
 - The person answers in the pane (OK, one of a choice's options, Discuss with a comment, Done, Arrived, Resolved); those answers reach you as context on the next prompt and in tool results. Act on approvals and choices; for Discuss, answer their comment and revise body or options if needed (which asks again).
-- Before ending a turn, make the list match reality: nothing stale in doing, blockers current. After a compaction or when unsure, call mcp__todo__list rather than trusting memory. The person refers to items as #T<n>.
-- The person's general preferences for how this list is used are kept in shared guidance that all of their chats read (below, when there is any), so every chat's list looks the same. When they tell you how they like the list used in general, not only in this chat, record it with mcp__todo__guidance (one short rule each; reword an existing rule rather than adding a near-duplicate) instead of saving it to memory, and tell them the rule's id. Sections every chat should have go there too.
-- Early in a chat with real work, set the list's title and goal (mcp__todo__update, top-level title/goal). Trivial one-step requests need no items. A subagent leaves the list alone unless its task says otherwise.`
+- Before ending a turn, make the list match reality: nothing stale in doing, blockers current. After a compaction or when unsure, call mcp__parklist__list rather than trusting memory. The person refers to items as #T<n>.
+- The person's general preferences for how this list is used are kept in shared guidance that all of their chats read (below, when there is any), so every chat's list looks the same. When they tell you how they like the list used in general, not only in this chat, record it with mcp__parklist__guidance (one short rule each; reword an existing rule rather than adding a near-duplicate) instead of saving it to memory, and tell them the rule's id. Sections every chat should have go there too.
+- Early in a chat with real work, set the list's title and goal (mcp__parklist__update, top-level title/goal). Trivial one-step requests need no items. A subagent leaves the list alone unless its task says otherwise.`
 
 const ITEM_SCHEMA = {
   section: { type: 'string', description: 'claude, user, waiting, external, or the id of a custom section (see list)' },
@@ -526,7 +526,7 @@ export const register: Register = (on, options: PluginOptions) => {
     return next(e)
   })
 
-  on('tool.call', { tool: 'mcp__todo__list' }, async ($, e) => {
+  on('tool.call', { tool: 'mcp__parklist__list' }, async ($, e) => {
     const input = e as unknown as Input
     const pre = await lead($)
     const db = (await load($)) ?? emptyDb('', await $.session.cwd(), '')
@@ -536,7 +536,7 @@ export const register: Register = (on, options: PluginOptions) => {
     }
   })
 
-  on('tool.call', { tool: 'mcp__todo__get' }, async ($, e) => {
+  on('tool.call', { tool: 'mcp__parklist__get' }, async ($, e) => {
     const input = e as unknown as Input
     const pre = await lead($)
     const db = await load($)
@@ -550,7 +550,7 @@ export const register: Register = (on, options: PluginOptions) => {
     return { result: pre + (text || 'Pass ids, e.g. ["T3"].') }
   })
 
-  on('tool.call', { tool: 'mcp__todo__add' }, async ($, e) => {
+  on('tool.call', { tool: 'mcp__parklist__add' }, async ($, e) => {
     const input = e as unknown as Input
     const sharedNow = await shared($)
     let out = { touched: [] as string[], warnings: [] as string[], errors: [] as string[] }
@@ -582,7 +582,7 @@ export const register: Register = (on, options: PluginOptions) => {
     }
   })
 
-  on('tool.call', { tool: 'mcp__todo__update' }, async ($, e) => {
+  on('tool.call', { tool: 'mcp__parklist__update' }, async ($, e) => {
     const input = e as unknown as Input
     const sharedNow = await shared($)
     let out = { touched: [] as string[], warnings: [] as string[], errors: [] as string[] }
@@ -610,7 +610,7 @@ export const register: Register = (on, options: PluginOptions) => {
     }
   })
 
-  on('tool.call', { tool: 'mcp__todo__guidance' }, async ($, e) => {
+  on('tool.call', { tool: 'mcp__parklist__guidance' }, async ($, e) => {
     const input = e as unknown as Input
     const from = (await read($, board)).db?.title || (await $.session.id()).slice(0, 8)
     const asked = ['add', 'replace', 'remove', 'sections'].some(k => Array.isArray(input[k]))

@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 const PANE = {
-  plugin: 'todo',
+  plugin: 'parklist',
   component: 'Pane',
   requestId: 'todo',
   props: {
@@ -43,7 +43,7 @@ function world(on: On) {
   })
   on('fs.list', () => ({ value: [] }))
   on('command.register', () => ({ value: { command: 'todo' } }))
-  on('tool.register', (_, e) => ({ value: { tool: `mcp__todo__${e.name}` } }))
+  on('tool.register', (_, e) => ({ value: { tool: `mcp__parklist__${e.name}` } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.panes', () => ({ value: [{ id: 'todo', title: 'To-do', isShown: true, isFocused: false, isPlaced: true }] }))
   on('ui.status', () => ({ value: undefined }))
@@ -66,19 +66,19 @@ test('a task is not done until its success criteria pass', async ($, on) => {
   await $.session.start({ cwd: '/work/proj', surface: 'terminal', isInteractive: true })
   const added = text(
     await $.tool.call({
-      tool: 'mcp__todo__add',
+      tool: 'mcp__parklist__add',
       items: [{ section: 'claude', title: 'Fix the bug', criteria: ['recreate test fails before', 'passes after'] }],
     }),
   )
   expect(added).toContain('Added: T1')
 
-  const refused = text(await $.tool.call({ tool: 'mcp__todo__update', updates: [{ id: 'T1', status: 'done' }] }))
+  const refused = text(await $.tool.call({ tool: 'mcp__parklist__update', updates: [{ id: 'T1', status: 'done' }] }))
   expect(refused).toContain('T1 not marked done')
   expect(w.db().items[0].status).toBe('todo')
 
   const ok = text(
     await $.tool.call({
-      tool: 'mcp__todo__update',
+      tool: 'mcp__parklist__update',
       updates: [{
         id: 'T1',
         status: 'done',
@@ -94,9 +94,9 @@ test('a task is not done until its success criteria pass', async ($, on) => {
 test('an approval blocks its task in red until the person presses OK, then Claude is told', async ($, on) => {
   const w = world(on)
   await $.session.start({ cwd: '/work/proj', surface: 'terminal', isInteractive: true })
-  await $.tool.call({ tool: 'mcp__todo__add', items: [{ section: 'claude', title: 'Push the branch', criteria: ['pushed'] }] })
+  await $.tool.call({ tool: 'mcp__parklist__add', items: [{ section: 'claude', title: 'Push the branch', criteria: ['pushed'] }] })
   await $.tool.call({
-    tool: 'mcp__todo__add',
+    tool: 'mcp__parklist__add',
     items: [{ section: 'user', kind: 'approval', title: 'OK to force-push', body: 'git push -f fork wip', blocks: ['T1'] }],
   })
   expect(w.db().items[0].blockedBy).toEqual(['T2'])
@@ -131,7 +131,7 @@ test('discuss sends the comment with the item, and a revised body asks again', a
   const w = world(on)
   await $.session.start({ cwd: '/work/proj', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__todo__add',
+    tool: 'mcp__parklist__add',
     items: [{ section: 'user', kind: 'approval', title: 'Post the PR comment', body: 'LGTM' }],
   })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
@@ -145,7 +145,7 @@ test('discuss sends the comment with the item, and a revised body asks again', a
   const told = w.prompts[0]?.text ?? ''
   expect(told).toContain('say why it is safe')
 
-  await $.tool.call({ tool: 'mcp__todo__update', updates: [{ id: 'T1', body: 'LGTM: the lock is held across the call' }] })
+  await $.tool.call({ tool: 'mcp__parklist__update', updates: [{ id: 'T1', body: 'LGTM: the lock is held across the call' }] })
   expect(w.db().items[0].decision).toBeUndefined()
   expect(w.db().items[0].status).toBe('todo')
 })
@@ -154,7 +154,7 @@ test('a #T reference in a prompt carries the item', async ($, on) => {
   const w = world(on)
   await $.session.start({ cwd: '/work/proj', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__todo__add',
+    tool: 'mcp__parklist__add',
     items: [{ section: 'waiting', title: 'CI on PR 74028', who: 'Jenkins', refs: ['https://github.com/ceph/ceph/pull/74028'] }],
   })
   await $.prompt.submit({ text: 'what about #t1?', wait: false, origin: { kind: 'composer' } })
@@ -166,24 +166,24 @@ test('a #T reference in a prompt carries the item', async ($, on) => {
 test('a change written by another process reaches Claude', async ($, on) => {
   const w = world(on)
   await $.session.start({ cwd: '/work/proj', surface: 'terminal', isInteractive: true })
-  await $.tool.call({ tool: 'mcp__todo__add', items: [{ section: 'waiting', title: 'nightly test run', who: 'CI lab' }] })
+  await $.tool.call({ tool: 'mcp__parklist__add', items: [{ section: 'waiting', title: 'nightly test run', who: 'CI lab' }] })
   const db = w.db()
   db.items[0].status = 'done'
   db.rev += 1
   w.files.set(FILE, { text: JSON.stringify(db), mtimeMs: 999 })
   await w.clock.advance(3500)
-  const listed = text(await $.tool.call({ tool: 'mcp__todo__list' }))
+  const listed = text(await $.tool.call({ tool: 'mcp__parklist__list' }))
   expect(listed).toContain('changed outside the chat: waiting -> done')
 })
 
 test('the update result names items it finished and the list title it set', async ($, on) => {
   world(on)
   await $.session.start({ cwd: '/work/proj', surface: 'terminal', isInteractive: true })
-  const titled = text(await $.tool.call({ tool: 'mcp__todo__update', title: 'Demo', goal: 'ship it' }))
+  const titled = text(await $.tool.call({ tool: 'mcp__parklist__update', title: 'Demo', goal: 'ship it' }))
   expect(titled).toContain('List: "Demo", goal: ship it')
-  await $.tool.call({ tool: 'mcp__todo__add', items: [{ section: 'claude', title: 'Small step', criteria: ['done'] }] })
+  await $.tool.call({ tool: 'mcp__parklist__add', items: [{ section: 'claude', title: 'Small step', criteria: ['done'] }] })
   const done = text(
-    await $.tool.call({ tool: 'mcp__todo__update', updates: [{ id: 'T1', status: 'done', check: [{ n: 1, state: 'pass', evidence: 'ok' }] }] }),
+    await $.tool.call({ tool: 'mcp__parklist__update', updates: [{ id: 'T1', status: 'done', check: [{ n: 1, state: 'pass', evidence: 'ok' }] }] }),
   )
   expect(done).toContain('T1 [claude/task done] Small step')
 })
@@ -208,7 +208,7 @@ test('waiting, external blockers and custom sections each have their place', asy
   const w = world(on)
   await $.session.start({ cwd: '/work/proj', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__todo__add',
+    tool: 'mcp__parklist__add',
     items: [
       { section: 'waiting', title: 'make check on PR 1', who: 'Jenkins' },
       { section: 'external', title: 'VPN down', who: 'IT helpdesk' },
@@ -218,13 +218,13 @@ test('waiting, external blockers and custom sections each have their place', asy
   expect([wait.kind, wait.status]).toEqual(['wait', 'waiting'])
   expect([vpn.kind, vpn.status]).toEqual(['blocker', 'blocked'])
 
-  const refused = text(await $.tool.call({ tool: 'mcp__todo__add', items: [{ section: 'followups', title: 'tell Bob' }] }))
+  const refused = text(await $.tool.call({ tool: 'mcp__parklist__add', items: [{ section: 'followups', title: 'tell Bob' }] }))
   expect(refused).toContain('no section "followups"')
 
-  const made = text(await $.tool.call({ tool: 'mcp__todo__update', sections: [{ id: 'followups', title: 'Follow-ups' }] }))
+  const made = text(await $.tool.call({ tool: 'mcp__parklist__update', sections: [{ id: 'followups', title: 'Follow-ups' }] }))
   expect(made).toContain('followups ("Follow-ups")')
-  expect(text(await $.tool.call({ tool: 'mcp__todo__add', items: [{ section: 'followups', title: 'tell Bob' }] }))).toContain('Added: T3')
-  expect(text(await $.tool.call({ tool: 'mcp__todo__update', sections: [{ id: 'followups', remove: true }] }))).toContain('still holds T3')
+  expect(text(await $.tool.call({ tool: 'mcp__parklist__add', items: [{ section: 'followups', title: 'tell Bob' }] }))).toContain('Added: T3')
+  expect(text(await $.tool.call({ tool: 'mcp__parklist__update', sections: [{ id: 'followups', remove: true }] }))).toContain('still holds T3')
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
@@ -242,7 +242,7 @@ test('guidance written in one chat reaches every chat, with its shared sections'
   await $.session.start({ cwd: '/work/proj', surface: 'terminal', isInteractive: true })
   expect(await protocol($)).not.toContain('guidance for the to-do list')
 
-  const saved = text(await $.tool.call({ tool: 'mcp__todo__guidance', add: ['Name the person on anything that waits on a human.'] }))
+  const saved = text(await $.tool.call({ tool: 'mcp__parklist__guidance', add: ['Name the person on anything that waits on a human.'] }))
   expect(saved).toContain('G1: Name the person')
   expect(await protocol($)).toContain('G1: Name the person on anything that waits on a human.')
 
@@ -257,18 +257,18 @@ test('guidance written in one chat reaches every chat, with its shared sections'
   const now = await protocol($)
   expect(now).toContain('G2: Keep review drafts in reviews.')
   expect(now).toContain('reviews ("Review drafts")')
-  expect(text(await $.tool.call({ tool: 'mcp__todo__add', items: [{ section: 'reviews', title: 'PR 9 draft' }] }))).toContain('Added: T1')
-  expect(text(await $.tool.call({ tool: 'mcp__todo__update', sections: [{ id: 'reviews', title: 'Mine' }] }))).toContain('shared by all chats')
+  expect(text(await $.tool.call({ tool: 'mcp__parklist__add', items: [{ section: 'reviews', title: 'PR 9 draft' }] }))).toContain('Added: T1')
+  expect(text(await $.tool.call({ tool: 'mcp__parklist__update', sections: [{ id: 'reviews', title: 'Mine' }] }))).toContain('shared by all chats')
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /Review drafts/ }))?.text).toContain('Review drafts')
   expect((await ui.find({ type: 'Text', text: /Your guidance \(all chats\)/ }))?.text).toContain('Your guidance')
   await ui.unmount()
 
-  const reworded = text(await $.tool.call({ tool: 'mcp__todo__guidance', replace: [{ id: 'G2', text: 'Review drafts go in reviews.' }] }))
+  const reworded = text(await $.tool.call({ tool: 'mcp__parklist__guidance', replace: [{ id: 'G2', text: 'Review drafts go in reviews.' }] }))
   expect(reworded).toContain('G2: Review drafts go in reviews.')
 
-  expect(text(await $.tool.call({ tool: 'mcp__todo__guidance', remove: ['G1'] }))).not.toContain('G1:')
+  expect(text(await $.tool.call({ tool: 'mcp__parklist__guidance', remove: ['G1'] }))).not.toContain('G1:')
 })
 
 test('a file written before sections existed still loads', async ($, on) => {
@@ -284,17 +284,17 @@ test('a file written before sections existed still loads', async ($, on) => {
     mtimeMs: 7,
   })
   await $.session.start({ cwd: '/work/proj', surface: 'terminal', isInteractive: true })
-  const listed = text(await $.tool.call({ tool: 'mcp__todo__list' }))
+  const listed = text(await $.tool.call({ tool: 'mcp__parklist__list' }))
   expect(listed).toContain('T1 [claude/task doing] old task')
   expect(listed).toContain('T2 [external/blocker waiting] old CI wait')
-  expect(text(await $.tool.call({ tool: 'mcp__todo__update', updates: [{ id: 'T2', section: 'waiting' }] }))).toContain('T2 [waiting/wait waiting]')
+  expect(text(await $.tool.call({ tool: 'mcp__parklist__update', updates: [{ id: 'T2', section: 'waiting' }] }))).toContain('T2 [waiting/wait waiting]')
 })
 
 test('a task held only by waits is grey; an approval or a stalled wait makes it red', async ($, on) => {
   const w = world(on)
   await $.session.start({ cwd: '/work/proj', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__todo__add',
+    tool: 'mcp__parklist__add',
     items: [
       { section: 'waiting', title: 'CI run', who: 'Jenkins' },
       { section: 'claude', title: 'Merge after CI', criteria: ['merged'], blockedBy: ['T1'] },
@@ -308,14 +308,14 @@ test('a task held only by waits is grey; an approval or a stalled wait makes it 
     return c
   }
   expect(await color(/T2 Merge after CI/)).toBe('inactive')
-  const listed = text(await $.tool.call({ tool: 'mcp__todo__list' }))
+  const listed = text(await $.tool.call({ tool: 'mcp__parklist__list' }))
   expect(listed).toContain('waiting for T1')
   expect(listed).toContain('0 blocked')
 
-  await $.tool.call({ tool: 'mcp__todo__update', updates: [{ id: 'T2', addBlockedBy: ['T3'] }] })
+  await $.tool.call({ tool: 'mcp__parklist__update', updates: [{ id: 'T2', addBlockedBy: ['T3'] }] })
   expect(await color(/T2 Merge after CI/)).toBe('error')
 
-  await $.tool.call({ tool: 'mcp__todo__update', updates: [{ id: 'T2', removeBlockedBy: ['T3'] }, { id: 'T1', status: 'blocked' }] })
+  await $.tool.call({ tool: 'mcp__parklist__update', updates: [{ id: 'T2', removeBlockedBy: ['T3'] }, { id: 'T1', status: 'blocked' }] })
   expect(await color(/T2 Merge after CI/)).toBe('error')
   expect(w.db().items[1].blockedBy).toEqual(['T1'])
 })
@@ -324,9 +324,9 @@ test('a Claude task cannot wait on nothing, and Claude is stopped once from leav
   const w = world(on)
   on('classic.Stop', () => ({}))
   await $.session.start({ cwd: '/work/proj', surface: 'terminal', isInteractive: true })
-  await $.tool.call({ tool: 'mcp__todo__add', items: [{ section: 'claude', title: 'Write the big refactor', criteria: ['done'] }] })
+  await $.tool.call({ tool: 'mcp__parklist__add', items: [{ section: 'claude', title: 'Write the big refactor', criteria: ['done'] }] })
 
-  const refused = text(await $.tool.call({ tool: 'mcp__todo__update', updates: [{ id: 'T1', status: 'waiting' }] }))
+  const refused = text(await $.tool.call({ tool: 'mcp__parklist__update', updates: [{ id: 'T1', status: 'waiting' }] }))
   expect(refused).toContain('T1 not set waiting: it names nothing it waits for')
   expect(w.db().items[0].status).toBe('todo')
 
@@ -339,19 +339,19 @@ test('a Claude task cannot wait on nothing, and Claude is stopped once from leav
   expect((await $.classic.Stop({ stop_hook_active: true })).block).toBeUndefined()
 
   const asked = text(await $.tool.call({
-    tool: 'mcp__todo__add',
+    tool: 'mcp__parklist__add',
     items: [{ section: 'user', kind: 'approval', title: 'Spend ~3h on the refactor now?', body: '3 hours, touches 40 files', blocks: ['T1'] }],
   }))
   expect(asked).not.toContain('wait on nothing')
   expect((await $.classic.Stop({ stop_hook_active: false })).block).toBeUndefined()
-  expect(text(await $.tool.call({ tool: 'mcp__todo__update', updates: [{ id: 'T1', status: 'waiting' }] }))).not.toContain('Error')
+  expect(text(await $.tool.call({ tool: 'mcp__parklist__update', updates: [{ id: 'T1', status: 'waiting' }] }))).not.toContain('Error')
 })
 
 test('a task queued after another is grey, red when the chain reaches a person, and a cycle is red', async ($, on) => {
   world(on)
   await $.session.start({ cwd: '/work/proj', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__todo__add',
+    tool: 'mcp__parklist__add',
     items: [
       { section: 'claude', title: 'Step one', status: 'doing', criteria: ['a'] },
       { section: 'claude', title: 'Step two', criteria: ['b'], blockedBy: ['T1'] },
@@ -369,7 +369,7 @@ test('a task queued after another is grey, red when the chain reaches a person, 
   expect(await color(/T3 Loop A/)).toBe('error')
   expect(await color(/T4 Loop B/)).toBe('error')
 
-  await $.tool.call({ tool: 'mcp__todo__add', items: [{ section: 'user', kind: 'approval', title: 'OK step one', body: 'x', blocks: ['T1'] }] })
+  await $.tool.call({ tool: 'mcp__parklist__add', items: [{ section: 'user', kind: 'approval', title: 'OK step one', body: 'x', blocks: ['T1'] }] })
   expect(await color(/T1 Step one/)).toBe('error')
   expect(await color(/T2 Step two/)).toBe('error')
 })
@@ -381,7 +381,7 @@ test('a choice shows a few short options as buttons, and the pick reaches Claude
   expect(await protocol($)).toContain('Fewer options are better')
   expect(await protocol($)).toContain('one question per item')
 
-  const add = async (item: Record<string, unknown>) => text(await $.tool.call({ tool: 'mcp__todo__add', items: [item] }))
+  const add = async (item: Record<string, unknown>) => text(await $.tool.call({ tool: 'mcp__parklist__add', items: [item] }))
   expect(await add({ section: 'user', title: 'Pick', options: ['A', 'B', 'C', 'D', 'E'] })).toContain('at most 4, and fewer is better')
   expect(await add({ section: 'user', title: 'Pick', options: ['Rebase onto main and force-push', 'Merge'] })).toContain('longer than 16 characters')
   expect(await add({ section: 'user', title: 'Pick', options: ['A'] })).toContain('at least 2 options')
@@ -416,20 +416,20 @@ test('a choice shows a few short options as buttons, and the pick reaches Claude
   expect(told).toContain('#T2 Which fix for the flake?: the person chose "B"')
   expect(told).toContain('T1 no longer blocked')
 
-  const got = text(await $.tool.call({ tool: 'mcp__todo__get', ids: ['T2'] }))
+  const got = text(await $.tool.call({ tool: 'mcp__parklist__get', ids: ['T2'] }))
   expect(got).toContain('decision: chosen "B"')
   expect(got).toContain('options (buttons): A | B | C')
 
-  await $.tool.call({ tool: 'mcp__todo__update', updates: [{ id: 'T2', options: ['A', 'B'] }] })
+  await $.tool.call({ tool: 'mcp__parklist__update', updates: [{ id: 'T2', options: ['A', 'B'] }] })
   expect([w.db().items[1].status, w.db().items[1].choice]).toEqual(['todo', undefined])
-  expect(text(await $.tool.call({ tool: 'mcp__todo__get', ids: ['T2'] }))).toContain('options changed; asks again')
+  expect(text(await $.tool.call({ tool: 'mcp__parklist__get', ids: ['T2'] }))).toContain('options changed; asks again')
 })
 
 test('option hotkeys leave next, prev, discuss and copy alone', async ($, on) => {
   world(on)
   await $.session.start({ cwd: '/work/proj', surface: 'terminal', isInteractive: true })
   await $.tool.call({
-    tool: 'mcp__todo__add',
+    tool: 'mcp__parklist__add',
     items: [{ section: 'user', title: 'Rebase now?', body: 'Rebase PR 9 on main', options: ['Yes', 'No', 'Not now'] }],
   })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })

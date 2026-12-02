@@ -112,7 +112,7 @@ export type View = {
 
 declare module 'claude-code' {
   interface PluginState {
-    todo: {
+    parklist: {
       board: Shaped<Board>
       view: Shaped<View>
       guidance: Shaped<Guidance>
