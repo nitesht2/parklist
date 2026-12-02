@@ -129,7 +129,24 @@ def approve(data_dir: str, item_id: str, by: str, stamp: str | None = None, expe
 MAX_DIALOG_TASK = 1500
 MAX_LINE_FIELD = 300
 MAX_DETAIL_LINES = 30
-HIDDEN = {"Cc", "Cf", "Co", "Cs", "Cn", "Zl", "Zp"}
+# An allowlist: letters, marks, digits, punctuation, symbols and plain spaces.
+# Marks stay allowed (many scripts need them) but not in long runs; characters
+# that draw nothing although their category is allowed are refused by name.
+SHOWN = ("L", "M", "N", "P", "S")
+INVISIBLE = (
+    {0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0}
+    | set(range(0x180B, 0x1810)) | set(range(0xFE00, 0xFE10)) | set(range(0xE0100, 0xE01F0))
+)
+MAX_MARKS = 3
+
+
+def _bad_char(ch: str, newline_ok: bool) -> bool:
+    if ch == "\n":
+        return not newline_ok
+    cat = unicodedata.category(ch)
+    if ord(ch) in INVISIBLE:
+        return True
+    return not (cat[0] in SHOWN or cat == "Zs")
 
 
 def shown_as_is_problem(item: dict) -> str:
@@ -139,11 +156,13 @@ def shown_as_is_problem(item: dict) -> str:
     single = {"title": item.get("title") or "", "folder": src.get("cwd") or "", "chat name": src.get("title") or ""}
     detail = item.get("detail") or ""
     for name, text in [*single.items(), ("detail", detail)]:
+        marks = 0
         for ch in text:
-            if ch == "\n" and name == "detail":
-                continue
-            if unicodedata.category(ch) in HIDDEN or ch in "\u2028\u2029":
+            if _bad_char(ch, newline_ok=name == "detail"):
                 return f"its {name} holds a hidden or control character (U+{ord(ch):04X}); edit it first"
+            marks = marks + 1 if unicodedata.category(ch)[0] == "M" else 0
+            if marks > MAX_MARKS:
+                return f"its {name} stacks more than {MAX_MARKS} combining marks on one letter; edit it first"
     for name, text in single.items():
         if len(text) > MAX_LINE_FIELD:
             return f"its {name} is longer than {MAX_LINE_FIELD} characters"

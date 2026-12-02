@@ -192,11 +192,19 @@ class LaterRuns(unittest.TestCase):
             "hidden or control character (U+202E)": self.item(id="I5", detail="ok \u202e txt.exe"),
             "hidden or control character (U+000A)": self.item(id="I6", **{"from": {"session": "S", "title": "a\nFolder: /", "cwd": self.work}}),
             "more than 30 lines": self.item(id="I7", detail="\n" * 40),
+            "hidden or control character (U+FE0F)": self.item(id="I10", title="ok\ufe0f"),
+            "hidden or control character (U+3164)": self.item(id="I11", detail="a \u3164 b"),
+            "hidden or control character (U+2800)": self.item(id="I12", detail="\u2800"),
+            "more than 3 combining marks": self.item(id="I13", title="a\u0301\u0301\u0301\u0301"),
             "folder is longer than 300": self.item(id="I8", **{"from": {"session": "S", "title": "c", "cwd": "/" + "d" * 400}}),
         }
         self.write(*cases.values())
         for why, it in cases.items():
             self.assertIn(why, pl.approve_with_dialog(self.data, it["id"], confirm=never))
+
+        # Ordinary text in other scripts is fine.
+        self.write(self.item(id="I14", title="नमस्ते, résumé review"))
+        self.assertEqual(pl.shown_as_is_problem(self.get("I14")), "")
 
         # The facts come first, the task after, fenced.
         self.write(self.item(id="I9"))
