@@ -62,9 +62,9 @@ A task can't be marked done while any of its criteria hasn't passed, unless Clau
 
 | | Mouse | Keyboard |
 |---|---|---|
-| Show or hide the sidebar | the pane's close mark; the **To-do** button in the band above the prompt | `/todo` (toggles), `/todo hide`; `t` on the band |
+| Show or hide the sidebar | the pane's close mark; the **To-do** button in the band above the prompt | `/parklist` (toggles), `/parklist hide`; `t` on the band. `/todo` works the same |
 | Focus the sidebar | click it | `ctrl+x tab` (Esc gives the keys back) |
-| Collapse the whole pane to a summary | `[–]` / `[+]` | `c`, or `/todo compact` |
+| Collapse the whole pane to a summary | `[–]` / `[+]` | `c`, or `/parklist compact` |
 | Fold a section | click its heading | `1` Claude, `2` You, `3` Waiting for, `4` External, `5`-`7` custom sections, `8` Done, `9` Guidance |
 | Move between items, open one | click a row | `n` / `p`, Enter |
 | OK, Discuss, Copy, Done/Arrived/Resolved, Reopen | the buttons under an open item | `o`, `d`, `y`, `x`, `r` |
@@ -92,7 +92,7 @@ The plugin adds a short system-prompt section (the protocol, followed by your sh
 
 The shared guidance is in `<data folder>/shared/guidance.json`, and the Inbox in `<data folder>/shared/inbox.json`.
 
-The data is one file per chat: `$CLAUDE_TODO_DIR/<session-id>.json`. Without that variable it goes in the `dataDir` option, which defaults to `~/.claude/todo`. `/todo path` prints this chat's file.
+The data is one file per chat: `$CLAUDE_TODO_DIR/<session-id>.json`. Without that variable it goes in the `dataDir` option, which defaults to `~/.claude/todo`. `/parklist path` prints this chat's file.
 
 Scripts and background jobs can update the file with `bin/todo.py`. It does `list`, `get`, `set T9 status=done note=...`, `add external "title" who=...` and `add user "title" options=A,B body=...`, and `--wake` starts a Claude turn. `inbox`, `inbox add "title" due=Friday for=claude detail=...`, `inbox done I3`, `inbox drop I3` and `inbox reopen I3` work on the shared Inbox under a file lock (`--from NAME` says where an added item came from). `reminders sync --list NAME` runs one round of the Apple Reminders sync. `later list`, `later approve I7` and `later cancel I7` manage scheduled runs. The pane re-reads the file within 3 seconds, and Claude is told what changed.
 

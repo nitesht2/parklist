@@ -724,6 +724,29 @@ async function lead($: EngineInterface): Promise<string> {
   return notes.length ? `The person changed these in the pane since you last looked:\n${notes.map(n => `- ${n}`).join('\n')}\n\n` : ''
 }
 
+// /parklist, with /todo kept as an alias for people coming from claude-todo-sidebar.
+async function sidebarCommand($: EngineInterface, args: string) {
+  const arg = args.trim()
+  if (arg === 'path') {
+    const b = await read($, board)
+    return { text: `To-do file: ${b.path || '(none yet)'}\nCLI: python3 ${$.plugin.root}/bin/todo.py --help` }
+  }
+  if (arg === 'compact') {
+    await update($, view, v => ({ ...v, compact: !v.compact }))
+    await savePrefs($)
+    await show($, true)
+    return { text: 'To-do sidebar: compact toggled.' }
+  }
+  const open = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)
+  if ((arg === '' && open) || arg === 'hide') {
+    await $.ui.close({ id: PANE })
+    await update($, view, v => ({ ...v, hidden: true }))
+    return { text: 'To-do sidebar hidden; /parklist brings it back.' }
+  }
+  await show($, true)
+  return { text: 'To-do sidebar shown (ctrl+x tab to focus it, ctrl+x x to close).' }
+}
+
 export const register: Register = (on, options: PluginOptions) => {
   cfg = {
     autoSubmit: options.autoSubmit !== false,
@@ -737,9 +760,10 @@ export const register: Register = (on, options: PluginOptions) => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     await $.command.register({
-      name: 'todo',
-      description: 'Show or hide the to-do sidebar; /todo compact, /todo path',
+      name: 'parklist',
+      description: 'Show or hide the parklist sidebar; /parklist compact, /parklist path',
     })
+    await $.command.register({ name: 'todo', description: 'Same as /parklist' })
     for (const t of TOOLS) await $.tool.register({ ...t, isDeferred: false })
     const prefs = (await $.store.get('prefs')) as Partial<View> | undefined
     if (prefs) {
@@ -780,27 +804,8 @@ export const register: Register = (on, options: PluginOptions) => {
     return { sections: [...r.sections, { id: 'todo:protocol', text, scope: 'session' as const }] }
   })
 
-  on('command.run', { command: 'todo' }, async ($, e) => {
-    const arg = e.args.trim()
-    if (arg === 'path') {
-      const b = await read($, board)
-      return { text: `To-do file: ${b.path || '(none yet)'}\nCLI: python3 ${$.plugin.root}/bin/todo.py --help` }
-    }
-    if (arg === 'compact') {
-      await update($, view, v => ({ ...v, compact: !v.compact }))
-      await savePrefs($)
-      await show($, true)
-      return { text: 'To-do sidebar: compact toggled.' }
-    }
-    const open = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)
-    if ((arg === '' && open) || arg === 'hide') {
-      await $.ui.close({ id: PANE })
-      await update($, view, v => ({ ...v, hidden: true }))
-      return { text: 'To-do sidebar hidden; /todo brings it back.' }
-    }
-    await show($, true)
-    return { text: 'To-do sidebar shown (ctrl+x tab to focus it, ctrl+x x to close).' }
-  })
+  on('command.run', { command: 'parklist' }, ($, e) => sidebarCommand($, e.args))
+  on('command.run', { command: 'todo' }, ($, e) => sidebarCommand($, e.args))
 
   on('ui.close', async ($, e, next) => {
     if (e.id === PANE && e.origin.kind === 'person') {
