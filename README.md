@@ -1,10 +1,16 @@
+<div align="center">
+
 # parklist
+
+**One Inbox across every Claude Code chat.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)
 ![macOS extras](https://img.shields.io/badge/Reminders%20sync-macOS-lightgrey)
 
-**One Inbox across every Claude Code chat.** Say "remind me", "park this" or "later" in any chat and it lands in an Inbox that every chat's sidebar shows, so nothing gets lost when a chat ends. Optionally it reaches your iPhone through Apple Reminders, and Claude can do parked work by itself at the time you approve.
+</div>
+
+Say "remind me", "park this" or "later" in any chat and it lands in an Inbox that every chat's sidebar shows, so nothing gets lost when a chat ends. Optionally it reaches your iPhone through Apple Reminders, and Claude can do parked work by itself at the time you approve.
 
 ![parklist demo: remind me in a new chat, the item shows in every chat's sidebar and in Apple Reminders, ticking it off clears it everywhere](docs/demo.gif)
 
