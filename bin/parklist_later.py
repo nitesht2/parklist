@@ -10,11 +10,12 @@ What this guards against is instructions slipped into Inbox text or tool
 results. It is not a sandbox: anything that can already run shell commands as
 the person could edit the Inbox file, or start a Claude run itself.
 
-At the due time a one-time launchd job (macOS) runs `todo.py later run I7`,
-which starts a headless `claude -p` in the folder of the chat the item came
-from, in the default permission mode (nothing is auto-approved). Claude ends
-with a result line; the item is marked done, or stays open with the reason
-and a reminder for the person says why. The job then removes itself.
+Once its time has come, the next `todo.py later due` (every open chat calls
+it about once a minute) starts `todo.py later run I7`, which runs a headless
+`claude -p` in the folder of the chat the item came from, in the default
+permission mode (nothing is auto-approved). Claude ends with a result line;
+the item is marked done, or stays open with the reason and a reminder for the
+person says why.
 """
 from __future__ import annotations
 
@@ -22,7 +23,6 @@ import datetime
 import fcntl
 import json
 import os
-import plistlib
 import re
 import shutil
 import subprocess
@@ -35,7 +35,6 @@ import parklist_reminders as rem
 
 SNAPSHOT = ("title", "detail", "due", "for")
 RESULT = re.compile(r"^\s*PARKLIST RESULT:\s*(done|not done)\s*(?::\s*(.*))?$", re.IGNORECASE | re.MULTILINE)
-LABEL = "io.github.parklist.run"
 RUN_TIMEOUT = 30 * 60
 MAX_RESULT = 2000
 
@@ -215,86 +214,92 @@ def approve_with_dialog(data_dir: str, item_id: str, confirm: Callable[[str], bo
     return approve(data_dir, item_id, "dialog", expected=seen)
 
 
-# launchd: one job per approved item, fired once at its due minute, removed by the run.
+# Scheduling needs no system job: every open chat calls `todo.py later due` about
+# once a minute (a cron line can too), and it starts the approved runs whose time
+# has come. A run missed while the computer slept starts at the next check.
 
-def label_of(item_id: str) -> str:
-    return f"{LABEL}.{item_id}"
-
-
-def plist_path(item_id: str, agents_dir: str | None = None) -> str:
-    return os.path.join(agents_dir or os.path.expanduser("~/Library/LaunchAgents"), label_of(item_id) + ".plist")
+STALE_AFTER = RUN_TIMEOUT + 10 * 60
 
 
-def job_plist(item_id: str, when: datetime.datetime, data_dir: str, log_dir: str) -> dict:
-    todo = os.path.join(os.path.dirname(os.path.abspath(__file__)), "todo.py")
-    return {
-        "Label": label_of(item_id),
-        "ProgramArguments": [sys.executable, todo, "later", "run", item_id],
-        "StartCalendarInterval": {"Month": when.month, "Day": when.day, "Hour": when.hour, "Minute": when.minute},
-        "EnvironmentVariables": {
-            "CLAUDE_TODO_DIR": data_dir,
-            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-            "HOME": os.path.expanduser("~"),
-        },
-        "StandardOutPath": os.path.join(log_dir, f"run-{item_id}.log"),
-        "StandardErrorPath": os.path.join(log_dir, f"run-{item_id}.log"),
-    }
+def _age_seconds(iso: str | None) -> float:
+    try:
+        then = datetime.datetime.strptime(iso or "", "%Y-%m-%dT%H:%M:%S.000Z").replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        return float("inf")
+    return (datetime.datetime.now(datetime.timezone.utc) - then).total_seconds()
 
 
-def _launchctl(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["launchctl", *args], capture_output=True, text=True)
-
-
-def schedule(data_dir: str, item_id: str, *, agents_dir: str | None = None, launchctl: Callable[..., subprocess.CompletedProcess] = _launchctl,
-             start_now: Callable[[str], None] | None = None, now: datetime.datetime | None = None) -> str:
-    """Installs the one-time job for an approved item; a time already past runs it now. Returns an error, or empty."""
-    ib = rem._load(inbox_path(data_dir))
-    i = find(ib, item_id)
+def schedule(data_dir: str, item_id: str, *, start: Callable[[str], None] | None = None,
+             now: datetime.datetime | None = None) -> str:
+    """Marks an approved item scheduled; one whose time has already come starts at once."""
+    i = find(rem._load(inbox_path(data_dir)), item_id)
     bad = why_not_runnable(i)
     if bad:
         return bad
     assert i is not None
-    when = rem.parse_due(i["due"])
-    assert when is not None
-    now = now or datetime.datetime.now()
-    if when <= now + datetime.timedelta(minutes=1):
-        (start_now or _start_detached)(i["id"])
-        mark(data_dir, i["id"], {"state": "scheduled", "job": "now"}, "run starts now (its time has come)")
-        return ""
-    log_dir = os.path.join(data_dir, "shared", "runs")
-    os.makedirs(log_dir, exist_ok=True)
-    path = plist_path(i["id"], agents_dir)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "wb") as f:
-        plistlib.dump(job_plist(i["id"], when, data_dir, log_dir), f)
-    domain = f"gui/{os.getuid()}"
-    launchctl("bootout", f"{domain}/{label_of(i['id'])}")  # an older job for the item, if any
-    r = launchctl("bootstrap", domain, path)
-    if r.returncode != 0:
-        return f"launchctl bootstrap failed: {(r.stderr or r.stdout).strip()}"
-    mark(data_dir, i["id"], {"state": "scheduled", "job": label_of(i["id"])}, f"run scheduled for {i['due']}")
+    mark(data_dir, i["id"], {"state": "scheduled"}, f"run scheduled for {i['due']}")
+    due(data_dir, start=start, now=now)
     return ""
 
 
-def unschedule(item_id: str, *, agents_dir: str | None = None, launchctl: Callable[..., subprocess.CompletedProcess] = _launchctl) -> None:
-    launchctl("bootout", f"gui/{os.getuid()}/{label_of(item_id)}")
-    path = plist_path(item_id, agents_dir)
-    if os.path.exists(path):
-        os.unlink(path)
+def due(data_dir: str, *, start: Callable[[str], None] | None = None, now: datetime.datetime | None = None) -> list[str]:
+    """Starts every approved run whose time has come, each in a process of its own, and
+    returns their ids. Runs are claimed under the Inbox lock first, so chats that check
+    at the same moment start each run once. A run that never reported back is failed."""
+    now = now or datetime.datetime.now()
+    stamp = rem.now_iso()
+    started: list[str] = []
+
+    def claim(ib: dict) -> bool:
+        changed = False
+        for i in ib.get("items", []):
+            run = i.get("run") or {}
+            state = run.get("state")
+            if state in ("starting", "running") and _age_seconds(run.get("claimed")) > STALE_AFTER:
+                run["state"] = "failed"
+                rem._note(i, stamp, "scheduled run never reported back; marked failed")
+                changed = True
+                continue
+            if state not in ("approved", "scheduled"):
+                continue
+            when = rem.parse_due(i.get("due"))
+            if not when or when > now:
+                continue
+            bad = why_not_runnable(i) or shown_as_is_problem(i)
+            if bad:
+                run["state"] = "refused"
+                rem._note(i, stamp, f"run refused: {bad}")
+            else:
+                run["state"] = "starting"
+                run["claimed"] = stamp
+                rem._note(i, stamp, "run starting (its time has come)")
+                started.append(i["id"])
+            changed = True
+        return changed
+
+    locked(data_dir, claim)
+    for item_id in started:
+        (start or _start_detached)(item_id)
+    return started
 
 
-def cancel(data_dir: str, item_id: str, **kw) -> str:
-    unschedule(item_id.lstrip("#").upper(), **kw)
+def cancel(data_dir: str, item_id: str) -> str:
+    err: list[str] = []
 
     def change(ib: dict) -> bool:
         i = find(ib, item_id)
         if not i or not i.get("run"):
+            err.append("nothing scheduled for that item")
+            return False
+        if i["run"].get("state") in ("starting", "running"):
+            err.append("its run has already started")
             return False
         i.pop("run")
         rem._note(i, rem.now_iso(), "run cancelled")
         return True
 
-    return "" if locked(data_dir, change) else "nothing scheduled for that item"
+    locked(data_dir, change)
+    return err[0] if err else ""
 
 
 def mark(data_dir: str, item_id: str, run: dict, note: str) -> None:
@@ -310,9 +315,13 @@ def mark(data_dir: str, item_id: str, run: dict, note: str) -> None:
 
 
 def _start_detached(item_id: str) -> None:
+    """`todo.py later run` in a process of its own that outlives the caller, logging to shared/runs/."""
     todo = os.path.join(os.path.dirname(os.path.abspath(__file__)), "todo.py")
-    subprocess.Popen([sys.executable, todo, "later", "run", item_id], stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    log_dir = os.path.join(os.path.dirname(inbox_path(os.environ.get("CLAUDE_TODO_DIR") or os.path.expanduser("~/.claude/todo"))), "runs")
+    os.makedirs(log_dir, exist_ok=True)
+    with open(os.path.join(log_dir, f"run-{item_id}.log"), "a") as log:
+        subprocess.Popen([sys.executable, todo, "later", "run", item_id], stdin=subprocess.DEVNULL,
+                         stdout=log, stderr=log, start_new_session=True)
 
 
 def _claude(prompt: str, cwd: str) -> tuple[int, str]:
@@ -332,16 +341,16 @@ def parse_result(text: str) -> tuple[bool, str]:
     return verdict.lower() == "done", (reason or "").strip()
 
 
-def run(data_dir: str, item_id: str, *, claude: Callable[[str, str], tuple[int, str]] = _claude,
-        agents_dir: str | None = None, launchctl: Callable[..., subprocess.CompletedProcess] = _launchctl) -> str:
+def run(data_dir: str, item_id: str, *, claude: Callable[[str, str], tuple[int, str]] = _claude) -> str:
     """Runs an approved item now: checks it again, asks Claude, records the outcome. Returns a one-line report."""
     claimed: dict = {}
 
     def claim(ib: dict) -> bool:
         i = find(ib, item_id)
+        if i and (i.get("run") or {}).get("state") == "running":
+            claimed["refused"] = "it is already running"
+            return False
         bad = why_not_runnable(i) or (shown_as_is_problem(i) if i else "")
-        if not bad and (i.get("run") or {}).get("state") == "running":
-            bad = "it is already running"
         if bad:
             claimed["refused"] = bad
             if i and i.get("run"):
@@ -350,12 +359,12 @@ def run(data_dir: str, item_id: str, *, claude: Callable[[str, str], tuple[int, 
                 return True
             return False
         i["run"]["state"] = "running"
+        i["run"]["claimed"] = i["run"].get("claimed") or rem.now_iso()
         rem._note(i, rem.now_iso(), "run started")
         claimed.update(item=json.loads(json.dumps(i)))
         return True
 
     locked(data_dir, claim)
-    unschedule(item_id.lstrip("#").upper(), agents_dir=agents_dir, launchctl=launchctl)  # once only, whatever happens
     if "refused" in claimed:
         return f"refused: {claimed['refused']}"
     i = claimed["item"]

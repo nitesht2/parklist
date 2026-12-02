@@ -19,7 +19,8 @@ seconds of a change, and Claude hears of every status change made here.
   todo.py inbox done I3                 (or drop I3, reopen I3)
   todo.py reminders sync --list parklist  mirror the Inbox to Apple Reminders (macOS)
   todo.py later approve I7              approve a scheduled Claude run (in a dialog you click)
-  todo.py later list | cancel I7        scheduled runs; (run I7 and schedule I7 are for the job and the pane)
+  todo.py later list | cancel I7        scheduled runs
+  todo.py later due                     start approved runs whose time has come (chats call it each minute)
 
 -s defaults to the most recently changed file. --wake starts a Claude turn
 when the pane sees the change (if the chat has auto-submit on).
@@ -236,6 +237,10 @@ def later(args):
         if not runs:
             print("no scheduled runs")
         return
+    if args.action == "due":
+        started = parklist_later.due(d)
+        print(json.dumps({"started": started}))
+        return
     if not args.id:
         sys.exit(f"later {args.action} needs an Inbox id (I7)")
     if args.action == "approve":
@@ -324,7 +329,7 @@ def main():
     rm.add_argument("--list", required=True, help="the Reminders list to use; made if missing")
     rm.add_argument("--min-seconds", type=float, default=0, help="skip if the last round was this recent")
     lt = sub.add_parser("later", help="scheduled Claude runs for Inbox items parked for Claude")
-    lt.add_argument("action", choices=["list", "approve", "schedule", "run", "cancel"])
+    lt.add_argument("action", choices=["list", "approve", "schedule", "due", "run", "cancel"])
     lt.add_argument("id", nargs="?")
     gd = sub.add_parser("guidance")
     gd.add_argument("action", nargs="?", default="show", choices=["show", "add", "rm"])

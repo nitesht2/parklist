@@ -625,9 +625,12 @@ function queueReminders($: EngineInterface) {
 }
 
 // A scheduled run: bin/todo.py installs (or removes) the one-time job and checks the approval again.
-async function later($: EngineInterface, action: 'schedule' | 'cancel', id: string): Promise<string> {
+async function later($: EngineInterface, action: 'schedule' | 'cancel' | 'due', id?: string): Promise<string> {
   const r = await $.process
-    .run(['python3', `${$.plugin.root}/bin/todo.py`, 'later', action, id], { env: { CLAUDE_TODO_DIR: await dataDir($) }, timeoutMs: 60_000 })
+    .run(['python3', `${$.plugin.root}/bin/todo.py`, 'later', action, ...(id ? [id] : [])], {
+      env: { CLAUDE_TODO_DIR: await dataDir($) },
+      timeoutMs: 60_000,
+    })
     .catch((err: unknown) => ({ exitCode: 1, stdout: '', stderr: String(err) }))
   void loadInbox($).catch(() => undefined)
   return r.exitCode === 0 ? '' : r.stderr.trim().split('\n').pop() || `later ${action} failed`
@@ -757,6 +760,10 @@ export const register: Register = (on, options: PluginOptions) => {
     if (cfg.remindersList) {
       $.clock.every(60_000, () => void syncReminders($, 50))
       queueReminders($)
+    }
+    if (cfg.laterRuns) {
+      // Approved runs whose time has come start from whichever chat checks first.
+      $.clock.every(60_000, () => void later($, 'due'))
     }
     if (e.isInteractive && (db?.items.some(isOpen) || ib.items.some(inboxOpen))) void show($, false)
 

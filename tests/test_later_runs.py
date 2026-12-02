@@ -2,7 +2,6 @@
 import datetime
 import json
 import os
-import plistlib
 import subprocess
 import sys
 import tempfile
@@ -22,18 +21,12 @@ class LaterRuns(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.data = self.tmp.name
-        self.agents = os.path.join(self.data, "agents")
         self.work = os.path.join(self.data, "work")
         os.makedirs(os.path.join(self.data, "shared"))
         os.makedirs(self.work)
-        self.calls: list[tuple] = []
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
-
-    def launchctl(self, *args):
-        self.calls.append(args)
-        return ok()
 
     def write(self, *items: dict) -> None:
         with open(pl.inbox_path(self.data), "w") as f:
@@ -59,41 +52,56 @@ class LaterRuns(unittest.TestCase):
         self.assertEqual((run["state"], run["by"], run["at"]), ("approved", "pane", DUE))
         self.assertEqual(run["snapshot"]["title"], "Summarise the open PRs")
 
-    def test_schedule_installs_a_one_time_job_at_the_due_minute(self) -> None:
-        self.write(self.item())
-        self.assertIn("has not approved", pl.schedule(self.data, "I1", agents_dir=self.agents, launchctl=self.launchctl))
+    def test_schedule_waits_and_due_starts_each_run_once_when_its_time_comes(self) -> None:
+        self.write(self.item(), self.item(id="I2", due="2026-12-04 11:00"))
+        self.assertIn("has not approved", pl.schedule(self.data, "I1"))
+        started: list[str] = []
         pl.approve(self.data, "I1", "pane")
-        err = pl.schedule(self.data, "I1", agents_dir=self.agents, launchctl=self.launchctl,
-                          now=datetime.datetime(2026, 12, 1, 9, 0))
-        self.assertEqual(err, "")
-        with open(pl.plist_path("I1", self.agents), "rb") as f:
-            job = plistlib.load(f)
-        self.assertEqual(job["StartCalendarInterval"], {"Month": 12, "Day": 4, "Hour": 10, "Minute": 30})
-        self.assertEqual(job["ProgramArguments"][-3:], ["later", "run", "I1"])
-        self.assertEqual(job["EnvironmentVariables"]["CLAUDE_TODO_DIR"], self.data)
-        self.assertEqual(self.calls[-1][0], "bootstrap")
-        self.assertEqual(self.get()["run"]["state"], "scheduled")
+        pl.approve(self.data, "I2", "pane")
+        early = datetime.datetime(2026, 12, 1, 9, 0)
+        self.assertEqual(pl.schedule(self.data, "I1", start=started.append, now=early), "")
+        self.assertEqual((started, self.get()["run"]["state"]), ([], "scheduled"))
 
-    def test_a_time_already_past_runs_now(self) -> None:
+        at_1030 = datetime.datetime(2026, 12, 4, 10, 30)
+        self.assertEqual(pl.due(self.data, start=started.append, now=at_1030), ["I1"])
+        self.assertEqual(self.get()["run"]["state"], "starting")
+        self.assertEqual(self.get("I2")["run"]["state"], "approved")  # not its time yet
+        # A second check (another chat, the same minute) starts nothing twice.
+        self.assertEqual(pl.due(self.data, start=started.append, now=at_1030), [])
+        self.assertEqual(started, ["I1"])
+
+    def test_a_time_already_past_starts_at_once_and_a_missed_one_at_the_next_check(self) -> None:
         self.write(self.item())
         pl.approve(self.data, "I1", "pane")
         started: list[str] = []
-        pl.schedule(self.data, "I1", agents_dir=self.agents, launchctl=self.launchctl,
-                    start_now=started.append, now=datetime.datetime(2026, 12, 5))
+        pl.schedule(self.data, "I1", start=started.append, now=datetime.datetime(2026, 12, 5))
         self.assertEqual(started, ["I1"])
-        self.assertFalse(os.path.exists(pl.plist_path("I1", self.agents)))
+
+    def test_due_refuses_what_changed_and_fails_a_run_that_never_reported(self) -> None:
+        self.write(self.item(), self.item(id="I2"))
+        pl.approve(self.data, "I1", "pane")
+        with open(pl.inbox_path(self.data)) as f:
+            ib = json.load(f)
+        ib["items"][0]["title"] = "Something else"
+        ib["items"][1]["run"] = {"state": "running", "claimed": "2026-01-01T00:00:00.000Z", "approved": "x"}
+        with open(pl.inbox_path(self.data), "w") as f:
+            json.dump(ib, f)
+        self.assertEqual(pl.due(self.data, start=lambda i: self.fail("must not start"), now=datetime.datetime(2026, 12, 5)), [])
+        self.assertEqual(self.get()["run"]["state"], "refused")
+        self.assertEqual(self.get("I2")["run"]["state"], "failed")
 
     def test_a_run_does_the_task_marks_it_done_and_removes_its_job(self) -> None:
         self.write(self.item())
         pl.approve(self.data, "I1", "pane")
-        pl.schedule(self.data, "I1", agents_dir=self.agents, launchctl=self.launchctl, now=datetime.datetime(2026, 12, 1))
+        pl.schedule(self.data, "I1", now=datetime.datetime(2026, 12, 1))
+        pl.due(self.data, start=lambda i: None, now=datetime.datetime(2026, 12, 4, 10, 30))
         seen = {}
 
         def claude(prompt, cwd):
             seen.update(prompt=prompt, cwd=cwd)
             return 0, "Three PRs are open: ...\nPARKLIST RESULT: done"
 
-        report = pl.run(self.data, "I1", claude=claude, agents_dir=self.agents, launchctl=self.launchctl)
+        report = pl.run(self.data, "I1", claude=claude)
         self.assertEqual(report, "I1: done")
         self.assertEqual(seen["cwd"], self.work)
         self.assertIn("<<<parklist task I1 (parked in chat: work chat)\nSummarise the open PRs\n\nList them with one line each\n>>>", seen["prompt"])
@@ -101,14 +109,12 @@ class LaterRuns(unittest.TestCase):
         got = self.get()
         self.assertEqual((got["status"], got["run"]["state"]), ("done", "done"))
         self.assertIn("Three PRs are open", got["run"]["output"])
-        self.assertFalse(os.path.exists(pl.plist_path("I1", self.agents)))
-        self.assertEqual(self.calls[-1][0], "bootout")
+        self.assertEqual(pl.run(self.data, "I1", claude=claude), "refused: it is done")  # never twice
 
     def test_a_run_that_cannot_finish_leaves_the_item_open_and_tells_the_person(self) -> None:
         self.write(self.item())
         pl.approve(self.data, "I1", "pane")
-        report = pl.run(self.data, "I1", claude=lambda p, c: (0, "PARKLIST RESULT: not done: needs a GitHub token"),
-                        agents_dir=self.agents, launchctl=self.launchctl)
+        report = pl.run(self.data, "I1", claude=lambda p, c: (0, "PARKLIST RESULT: not done: needs a GitHub token"))
         self.assertEqual(report, "I1: not done: needs a GitHub token")
         got = self.get()
         self.assertEqual((got["status"], got["run"]["state"]), ("todo", "failed"))
@@ -132,10 +138,10 @@ class LaterRuns(unittest.TestCase):
         def never(*_a):
             raise AssertionError("claude must not run")
 
-        self.assertEqual(pl.run(self.data, "I1", claude=never, agents_dir=self.agents, launchctl=self.launchctl),
+        self.assertEqual(pl.run(self.data, "I1", claude=never),
                          "refused: it changed after the person approved the run")
         self.assertEqual(self.get()["run"]["state"], "refused")
-        self.assertIn("refused", pl.run(self.data, "I2", claude=never, agents_dir=self.agents, launchctl=self.launchctl))
+        self.assertIn("refused", pl.run(self.data, "I2", claude=never))
 
         # The run checks the same rules as the dialog, so the two cannot disagree.
         self.write(self.item(id="I3", detail="ok \u202e"))
@@ -144,15 +150,18 @@ class LaterRuns(unittest.TestCase):
         ib["items"][0]["run"] = {"approved": "x", "snapshot": pl.snapshot(ib["items"][0]), "state": "scheduled"}
         with open(pl.inbox_path(self.data), "w") as f:
             json.dump(ib, f)
-        self.assertIn("hidden or control character", pl.run(self.data, "I3", claude=never, agents_dir=self.agents, launchctl=self.launchctl))
+        self.assertIn("hidden or control character", pl.run(self.data, "I3", claude=never))
 
-    def test_cancel_removes_the_job_and_the_approval(self) -> None:
-        self.write(self.item())
+    def test_cancel_removes_the_approval_until_the_run_has_started(self) -> None:
+        self.write(self.item(), self.item(id="I2"))
         pl.approve(self.data, "I1", "pane")
-        pl.schedule(self.data, "I1", agents_dir=self.agents, launchctl=self.launchctl, now=datetime.datetime(2026, 12, 1))
-        self.assertEqual(pl.cancel(self.data, "I1", agents_dir=self.agents, launchctl=self.launchctl), "")
+        pl.schedule(self.data, "I1", now=datetime.datetime(2026, 12, 1))
+        self.assertEqual(pl.cancel(self.data, "I1"), "")
         self.assertNotIn("run", self.get())
-        self.assertFalse(os.path.exists(pl.plist_path("I1", self.agents)))
+        self.assertEqual(pl.due(self.data, start=lambda i: self.fail("cancelled"), now=datetime.datetime(2026, 12, 5)), [])
+        pl.approve(self.data, "I2", "pane")
+        pl.due(self.data, start=lambda i: None, now=datetime.datetime(2026, 12, 5))
+        self.assertEqual(pl.cancel(self.data, "I2"), "its run has already started")
 
     def test_approval_takes_a_click_in_the_dialog_on_what_the_person_saw(self) -> None:
         self.write(self.item())
@@ -221,7 +230,7 @@ class LaterRuns(unittest.TestCase):
         ib["items"][0]["from"]["cwd"] = "/somewhere/else"
         with open(pl.inbox_path(self.data), "w") as f:
             json.dump(ib, f)
-        self.assertEqual(pl.run(self.data, "I1", claude=lambda p, c: (0, ""), agents_dir=self.agents, launchctl=self.launchctl),
+        self.assertEqual(pl.run(self.data, "I1", claude=lambda p, c: (0, "")),
                          "refused: it changed after the person approved the run")
 
 if __name__ == "__main__":

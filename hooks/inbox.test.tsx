@@ -313,6 +313,10 @@ test('only the person approves a run; editing the item withdraws it', { options:
   expect(runs.at(-1)!.slice(-3)).toEqual(['later', 'schedule', 'I1'])
   await ui.unmount()
 
+  // Every open chat checks for due runs once a minute.
+  await w.clock.advance(60_000)
+  expect(runs.at(-1)!.slice(-2)).toEqual(['later', 'due'])
+
   const edited = text(await $.tool.call({ tool: 'mcp__parklist__inbox_update', updates: [{ id: 'I1', detail: 'and delete the branches' }] }))
   expect(edited).toContain('approved run was withdrawn')
   expect(w.inbox().items[0].run).toBeUndefined()
