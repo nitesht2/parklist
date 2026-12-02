@@ -1,12 +1,12 @@
 {
-  "name": "todo",
-  "version": "0.3.0",
-  "description": "A to-do sidebar the agent keeps in a per-chat file: its own tasks with success criteria, the person's approvals, choices and actions, what it waits for, blockers to chase up (in red), custom sections and guidance shared by all chats",
+  "name": "parklist",
+  "version": "0.4.0",
+  "description": "A to-do sidebar the agent keeps per chat, plus one Inbox shared by every chat: park reminders and later work in one chat, see them in all of them. Fork of claude-todo-sidebar.",
   "author": {
-    "name": "Alex Ainscow",
-    "url": "https://github.com/aainscow"
+    "name": "nitesht2",
+    "url": "https://github.com/nitesht2"
   },
-  "homepage": "https://github.com/aainscow/claude-todo-sidebar",
+  "homepage": "https://github.com/nitesht2/parklist",
   "license": "MIT",
   "types": "./types/index.d.ts",
   "userConfig": {

@@ -91,6 +91,40 @@ export type Guidance = {
   sections: SectionDef[]
 }
 
+/** user: a reminder for the person; claude: work Claude should pick up later. */
+export type InboxFor = 'user' | 'claude'
+
+/** The chat (or script) an Inbox item came from. */
+export type Origin = { session: string; title: string; cwd?: string }
+
+/** One item of the Inbox every chat shares. */
+export type InboxItem = {
+  /** `I<n>`, never reused; the person types it as `#I3`. */
+  id: string
+  title: string
+  for: InboxFor
+  status: 'todo' | 'done' | 'dropped'
+  detail?: string
+  /** When it is due, as given: a date (2026-12-05) or words (Friday, next week). */
+  due?: string
+  refs?: Ref[]
+  from: Origin
+  log?: LogEntry[]
+  created: string
+  updated: string
+}
+
+/** The Inbox: one file shared by every chat, `<dataDir>/shared/inbox.json`. */
+export type Inbox = {
+  version: 1
+  rev: number
+  updated: string
+  /** Who wrote it last, so a writer can tell its write landed. */
+  writer: string
+  nextId: number
+  items: InboxItem[]
+}
+
 export type Board = {
   path: string
   session: string
@@ -112,10 +146,11 @@ export type View = {
 
 declare module 'claude-code' {
   interface PluginState {
-    todo: {
+    parklist: {
       board: Shaped<Board>
       view: Shaped<View>
       guidance: Shaped<Guidance>
+      inbox: Shaped<Inbox>
     }
   }
 }

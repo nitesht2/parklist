@@ -510,7 +510,7 @@ function applySections(db: Db, inputs: readonly Input[], out: Outcome, shared: r
       continue
     }
     if (shared.some(x => x.id === id)) {
-      out.errors.push(`section ${id} is shared by all chats: change it with mcp__todo__guidance`)
+      out.errors.push(`section ${id} is shared by all chats: change it with mcp__parklist__guidance`)
       continue
     }
     const at = db.sections.findIndex(x => x.id === id)

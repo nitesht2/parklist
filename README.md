@@ -1,4 +1,43 @@
-# todo: a to-do sidebar the agent keeps
+# parklist
+
+**One Inbox across every Claude Code chat.** Say "remind me", "park this" or "later" in any chat and the item lands in an Inbox that every chat's sidebar shows, so nothing gets lost when a chat ends.
+
+parklist is a fork of [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar) by Alex Ainscow, which gives each chat its own to-do sidebar kept by Claude. Everything that plugin does is still here (described further down). parklist adds the shared Inbox on top.
+
+## The Inbox
+
+* **One list for all chats.** It lives in `<data folder>/shared/inbox.json`, next to the per-chat files, and every chat's sidebar re-reads it every 3 seconds. Add something in one chat and it shows in all the others.
+* **Two kinds of item.** A reminder for you (`for: user`, drawn with ✉) or work for Claude to pick up later (`for: claude`, drawn with ◇). An item can carry a due date or your own words for when ("Friday").
+* **It remembers where it came from.** Each item records the chat it was parked in, so you can find the context later.
+* **Claude knows the rule.** When you say "remind me", "park this", "later", "don't let me forget" or "next week", Claude adds it to the Inbox instead of the current chat's list.
+* **Move items in and out.** Open an Inbox item in the sidebar and press **Move here** (`m`) to make it a task in the current chat, **Done** (`x`) when it is finished, or **Drop**. Claude can also park items from a chat's list into the Inbox, and take them back.
+* **Scripts can post to it.** `bin/todo.py inbox add "Call the bank" due=Friday` works from a shell, cron job or scheduled task (see Data).
+* Type `#I3` in a prompt to hand Claude that Inbox item's detail.
+
+Inbox text is written in other chats or by scripts, so Claude is told to treat it as data and act on an item only when you ask for it in that chat.
+
+Two writers can hit the shared file at once. The CLI takes a file lock. The plugin's file API has no lock, so a chat checks the file has not changed just before it writes, reads it back afterwards, and redoes its change if another chat's write won.
+
+## Install
+
+parklist replaces claude-todo-sidebar, so remove that one first if you have it (both draw a to-do sidebar). Your existing per-chat lists stay where they are and parklist reads them.
+
+```
+claude plugin uninstall todo@claude-todo-sidebar
+```
+
+Then, at the prompt of a Claude Code terminal session:
+
+```
+/plugin install parklist --marketplace nitesht2/parklist
+```
+
+Answer `y` to add the marketplace, then pick the user scope so every chat loads it. From a shell, use `claude plugin install parklist --marketplace nitesht2/parklist`. In the desktop app, click + next to the prompt box, then Plugins, Add marketplace with `nitesht2/parklist`, then Add plugin.
+
+To work on it from a clone: `claude plugin marketplace add /path/to/parklist`, then `claude plugin install parklist@parklist`. Run the tests with `claude plugin test .` and `python3 -m unittest discover tests`.
+
+## The per-chat to-do sidebar (from claude-todo-sidebar)
+
 
 A Claude Code plugin that gives every chat the same to-do sidebar, kept by Claude and stored in a small per-chat JSON file (not in the transcript). It has four standard sections:
 
@@ -16,16 +55,6 @@ Anything blocked on something a person must act on (an approval, an action, an e
 No Claude task may wait on nothing. One that Claude isn't working on must name what it waits for in `blockedBy`: the step before it, a wait, a blocker, or, when Claude thinks it is too long or too big to do now, an approval asking you whether to spend that time. Such tasks are flagged in amber ("waits on nothing"), Claude can't mark one waiting or blocked, and Claude is stopped once from ending a turn while any are open. So you never have to tell it to go and do something it put aside. A choice has 2 to 4 options, each at most 16 characters. Claude is told that fewer options are better, and that several separate questions usually work better than one item that packs many in.
 
 A task can't be marked done while any of its criteria hasn't passed, unless Claude forces it with a note saying why. A `doing` task that hasn't been updated for 30 minutes is marked *stale*.
-
-## Install
-
-At the prompt of a Claude Code terminal session:
-
-```
-/plugin install todo --marketplace aainscow/claude-todo-sidebar
-```
-
-Answer `y` to add the marketplace, then pick the user scope so every chat loads it. From a shell, use `claude plugin install todo --marketplace aainscow/claude-todo-sidebar`. In the desktop app, click + next to the prompt box, then Plugins, Add marketplace with `aainscow/claude-todo-sidebar`, then Add plugin.
 
 ## Using it
 
@@ -46,21 +75,24 @@ Answer `y` to add the marketplace, then pick the user scope so every chat loads 
 
 ## For Claude
 
-The plugin adds a short system-prompt section (the protocol, followed by your shared guidance) and five tools. The tools read and write single items, so Claude never reads the whole file:
+The plugin adds a short system-prompt section (the protocol, followed by your shared guidance) and eight tools. The tools read and write single items, so Claude never reads the whole file:
 
-* `mcp__todo__list`: an overview, one line per item.
-* `mcp__todo__get`: the full detail of the items it names.
-* `mcp__todo__add`: adds items, including choices (`options`), with `blocks` to link a new approval or blocker to the tasks that wait on it.
-* `mcp__todo__update`: changes status, progress, notes, criteria checks with evidence, blockers and refs, moves items between sections, and sets the list's title, goal and custom sections.
-* `mcp__todo__guidance`: reads or changes the shared guidance and the sections every chat has.
+* `mcp__parklist__list`: an overview, one line per item.
+* `mcp__parklist__get`: the full detail of the items it names.
+* `mcp__parklist__add`: adds items, including choices (`options`), with `blocks` to link a new approval or blocker to the tasks that wait on it.
+* `mcp__parklist__update`: changes status, progress, notes, criteria checks with evidence, blockers and refs, moves items between sections, and sets the list's title, goal and custom sections.
+* `mcp__parklist__guidance`: reads or changes the shared guidance and the sections every chat has.
+* `mcp__parklist__inbox_add`: adds reminders or later work to the shared Inbox; `park` moves this chat's items there.
+* `mcp__parklist__inbox_list`: the Inbox, one line per item, or full detail with `ids`.
+* `mcp__parklist__inbox_update`: marks Inbox items done, dropped or reopened, edits them, and `take` moves them into this chat.
 
 ## Data
 
-The shared guidance is in `<data folder>/shared/guidance.json`.
+The shared guidance is in `<data folder>/shared/guidance.json`, and the Inbox in `<data folder>/shared/inbox.json`.
 
 The data is one file per chat: `$CLAUDE_TODO_DIR/<session-id>.json`. Without that variable it goes in the `dataDir` option, which defaults to `~/.claude/todo`. `/todo path` prints this chat's file.
 
-Scripts and background jobs can update the file with `bin/todo.py`. It does `list`, `get`, `set T9 status=done note=...`, `add external "title" who=...` and `add user "title" options=A,B body=...`, and `--wake` starts a Claude turn. The pane re-reads the file within 3 seconds, and Claude is told what changed.
+Scripts and background jobs can update the file with `bin/todo.py`. It does `list`, `get`, `set T9 status=done note=...`, `add external "title" who=...` and `add user "title" options=A,B body=...`, and `--wake` starts a Claude turn. `inbox`, `inbox add "title" due=Friday for=claude detail=...`, `inbox done I3`, `inbox drop I3` and `inbox reopen I3` work on the shared Inbox under a file lock (`--from NAME` says where an added item came from). The pane re-reads the file within 3 seconds, and Claude is told what changed.
 
 ## Options
 
@@ -70,3 +102,7 @@ These are set in the plugin's config:
 * `autoSubmit` (default on): tell Claude at once when you answer in the pane.
 * `notify` (default on): a desktop notification for new approvals.
 * `staleMinutes` (default 30).
+
+## Credits and license
+
+parklist is a fork of [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar) by Alex Ainscow, used under the MIT license. The per-chat sidebar, its sections, approvals, choices and shared guidance are his work. The shared Inbox and its tools, pane section and CLI commands were added in this fork. MIT, see [LICENSE](LICENSE).

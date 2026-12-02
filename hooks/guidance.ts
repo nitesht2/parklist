@@ -101,7 +101,7 @@ export function guidanceText(g: Guidance): string {
   if (!g.rules.length && !g.sections.length) return ''
   const out = [
     "## The person's guidance for the to-do list",
-    'Shared by all of their chats, so every list looks and works the same; change it with mcp__todo__guidance. Follow it:',
+    'Shared by all of their chats, so every list looks and works the same; change it with mcp__parklist__guidance. Follow it:',
     ...g.rules.map(r => `- ${r.id}: ${r.text}`),
   ]
   if (g.sections.length) {

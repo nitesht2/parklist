@@ -1,14 +1,14 @@
 {
-  "name": "claude-todo-sidebar",
-  "description": "The todo sidebar mod for Claude Code",
+  "name": "parklist",
+  "description": "parklist: a to-do sidebar for Claude Code with one Inbox shared by every chat",
   "owner": {
-    "name": "Alex Ainscow (aainscow)"
+    "name": "nitesht2"
   },
   "plugins": [
     {
-      "name": "todo",
+      "name": "parklist",
       "source": "./",
-      "description": "A to-do sidebar the agent keeps in a per-chat file: its tasks with success criteria, your approvals and choices, what it waits for, and blockers to chase up"
+      "description": "Per-chat to-do sidebar plus a shared Inbox across every chat for reminders and parked work"
     }
   ]
 }
