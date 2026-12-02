@@ -10,6 +10,7 @@ The full detail behind the [README](../README.md): how the shared Inbox works, t
 * **Claude knows the rule.** When you say "remind me", "park this", "later", "don't let me forget" or "next week", Claude adds it to the Inbox instead of the current chat's list.
 * **Move items in and out.** Open an Inbox item in the sidebar and press **Move here** (`m`) to make it a task in the current chat, **Done** (`x`) when it is finished, or **Drop**. Claude can also park items from a chat's list into the Inbox, and take them back.
 * **Scripts can post to it.** `bin/todo.py inbox add "Call the bank" due=Friday` works from a shell, cron job or scheduled task (see Data).
+* **Tags.** An item can have one tag (`work`, `jobs`): lowercase letters, digits and dashes, up to 24 characters. Claude tags an item when it clearly belongs to a project and reuses tags the Inbox already has. The sidebar shows it as `#work`, `inbox_list` takes `tag` to show only those, and the command line takes `tag=` on `inbox add` and `--tag` on `inbox list`.
 * **Overdue items are red.** A due written as a date (`2026-12-05`) is overdue once that day is over, one with a time (`2026-12-05 14:30`) once the time has passed. The sidebar row turns red and says "overdue", the header counts them, and Claude sees `OVERDUE` in its Inbox lists. Dues in words ("Friday") are never marked.
 * Type `#I3` in a prompt to hand Claude that Inbox item's detail.
 
@@ -95,7 +96,7 @@ The shared guidance is in `<data folder>/shared/guidance.json`, and the Inbox in
 
 The data is one file per chat: `$CLAUDE_TODO_DIR/<session-id>.json`. Without that variable it goes in the `dataDir` option, which defaults to `~/.claude/todo`. `/parklist path` prints this chat's file.
 
-Scripts and background jobs can update the file with `bin/todo.py`. It does `list`, `get`, `set T9 status=done note=...`, `add external "title" who=...` and `add user "title" options=A,B body=...`, and `--wake` starts a Claude turn. `inbox`, `inbox add "title" due=Friday for=claude detail=...`, `inbox done I3`, `inbox drop I3` and `inbox reopen I3` work on the shared Inbox under a file lock (`--from NAME` says where an added item came from). `reminders sync --list NAME` runs one round of the Apple Reminders sync. `later list`, `later approve I7` and `later cancel I7` manage scheduled runs. The pane re-reads the file within 3 seconds, and Claude is told what changed.
+Scripts and background jobs can update the file with `bin/todo.py`. It does `list`, `get`, `set T9 status=done note=...`, `add external "title" who=...` and `add user "title" options=A,B body=...`, and `--wake` starts a Claude turn. `inbox`, `inbox add "title" due=Friday for=claude detail=... tag=home`, `inbox done I3`, `inbox drop I3` and `inbox reopen I3` work on the shared Inbox under a file lock (`--from NAME` says where an added item came from). `reminders sync --list NAME` runs one round of the Apple Reminders sync. `later list`, `later approve I7` and `later cancel I7` manage scheduled runs. The pane re-reads the file within 3 seconds, and Claude is told what changed.
 
 ## Options
 

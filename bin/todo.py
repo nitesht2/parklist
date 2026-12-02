@@ -15,7 +15,7 @@ seconds of a change, and Claude hears of every status change made here.
   todo.py guidance add "Name the person on anything that waits on a human."
   todo.py guidance rm G2
   todo.py inbox                         the Inbox every chat shares
-  todo.py inbox add "Call the bank" due=Friday [for=claude] [detail=...]
+  todo.py inbox add "Call the bank" due=Friday [for=claude] [detail=...] [tag=home]
   todo.py inbox done I3                 (or drop I3, reopen I3)
   todo.py reminders sync --list parklist  mirror the Inbox to Apple Reminders (macOS)
   todo.py later approve I7              approve a scheduled Claude run (in a dialog you click)
@@ -30,6 +30,7 @@ import datetime
 import fcntl
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -144,11 +145,12 @@ def load_inbox():
 
 def inbox_line(i):
     due = f" — due {i['due']}" if i.get("due") else ""
+    due += f" #{i['tag']}" if i.get("tag") else ""
     src = (i.get("from") or {}).get("title", "?")
     return f"{i['id']:>4} {i.get('for', 'user'):<6} {i['status']:<7} {i['title']}{due} — from \"{src}\""
 
 
-INBOX_FIELDS = {"for", "due", "detail"}
+INBOX_FIELDS = {"for", "due", "detail", "tag"}
 INBOX_STATUS = {"done": "done", "drop": "dropped", "reopen": "todo"}
 DONE_KEEP = 50
 
@@ -158,7 +160,7 @@ def inbox(args):
     if args.action == "list":
         ib = load_inbox()
         items = ib.get("items", [])
-        shown = [i for i in items if args.all or i.get("status") == "todo"]
+        shown = [i for i in items if (args.all or i.get("status") == "todo") and (not args.tag or i.get("tag") == args.tag.lstrip("#").lower())]
         print(f"Inbox ({len([i for i in items if i.get('status') == 'todo'])} open)  [{inbox_path()}]")
         for i in shown:
             print(inbox_line(i))
@@ -180,6 +182,10 @@ def inbox(args):
                 if k not in INBOX_FIELDS:
                     sys.exit(f"unknown field {k!r}; one of {sorted(INBOX_FIELDS)}")
                 pairs[k] = v.strip()
+            if "tag" in pairs:
+                pairs["tag"] = pairs["tag"].lstrip("#").lower()
+                if pairs["tag"] and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,23}", pairs["tag"]):
+                    sys.exit("tag: lowercase letters, digits and dashes, up to 24 characters")
             who = pairs.pop("for", "user")
             if who not in ("user", "claude"):
                 sys.exit("for must be user (a reminder for you) or claude (work for Claude later)")
@@ -323,6 +329,7 @@ def main():
     ib.add_argument("action", nargs="?", default="list", choices=["list", "add", "done", "drop", "reopen"])
     ib.add_argument("rest", nargs="*", help='add: "title" [due=...] [for=user|claude] [detail=...]; done/drop/reopen: I3')
     ib.add_argument("--all", action="store_true", help="list: include finished items")
+    ib.add_argument("--tag", help="list: only items with this tag")
     ib.add_argument("--from", dest="source", default="todo.py", help="add: where the item came from (default todo.py)")
     rm = sub.add_parser("reminders", help="mirror the Inbox to Apple Reminders (macOS)")
     rm.add_argument("action", choices=["sync"])

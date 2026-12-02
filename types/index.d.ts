@@ -107,6 +107,8 @@ export type InboxItem = {
   detail?: string
   /** When it is due, as given: a date (2026-12-05) or words (Friday, next week). */
   due?: string
+  /** One short label to group items by (work, jobs): lowercase letters, digits and dashes. */
+  tag?: string
   refs?: Ref[]
   from: Origin
   /** Its Apple Reminders twin, when that sync is on; gone once it was deleted there. */
