@@ -228,9 +228,30 @@ export function chatInputOf(i: InboxItem, section?: string): Input {
   }
 }
 
+/**
+ * When an item is due, for a due written as a real date (YYYY-MM-DD, with an
+ * optional HH:MM) in local time; words like "Friday" have none.
+ */
+export function dueAt(due: string | undefined): { at: number; hasTime: boolean } | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?$/.exec((due ?? '').trim())
+  if (!m) return undefined
+  const [y, mo, d, h, mi] = [m[1], m[2], m[3], m[4], m[5]].map(x => (x === undefined ? undefined : Number(x)))
+  const at = new Date(y!, mo! - 1, d!, h ?? 0, mi ?? 0)
+  if (at.getMonth() !== mo! - 1 || at.getDate() !== d!) return undefined // 2026-02-30 and the like
+  return { at: at.getTime(), hasTime: h !== undefined }
+}
+
+/** Open and past due: a dated item once its day is over, a timed one once its time has passed. */
+export function isOverdue(i: InboxItem, nowMs: number): boolean {
+  if (!inboxOpen(i)) return false
+  const d = dueAt(i.due)
+  if (!d) return false
+  return nowMs > (d.hasTime ? d.at : d.at + 24 * 3600_000)
+}
+
 /** One line per item, for the model. */
-export function inboxLine(i: InboxItem): string {
-  const parts = [`${i.id} [inbox/${i.for} ${i.status}] ${i.title}`]
+export function inboxLine(i: InboxItem, nowMs?: number): string {
+  const parts = [`${i.id} [inbox/${i.for} ${i.status}${nowMs !== undefined && isOverdue(i, nowMs) ? ', OVERDUE' : ''}] ${i.title}`]
   if (i.due) parts.push(`due ${i.due}`)
   parts.push(`from "${i.from.title}"`)
   return parts.join(' — ')
@@ -246,21 +267,21 @@ export function describeInbox(i: InboxItem): string {
   return out.join('\n')
 }
 
-export function inboxOverview(ib: Inbox, opts: { includeDone?: boolean; for?: string } = {}): string {
+export function inboxOverview(ib: Inbox, opts: { includeDone?: boolean; for?: string; nowMs?: number } = {}): string {
   const open = ib.items.filter(inboxOpen)
   const shown = ib.items.filter(i => (opts.includeDone || inboxOpen(i)) && (!opts.for || i.for === opts.for))
   const head = `Inbox (shared by every chat): ${open.filter(i => i.for === 'user').length} reminders for the person, ` +
     `${open.filter(i => i.for === 'claude').length} for Claude later, ${ib.items.length - open.length} done/dropped`
-  return [head, DATA_NOTE, ...(shown.length ? shown.map(i => '  ' + inboxLine(i)) : ['  (empty)'])].join('\n')
+  return [head, DATA_NOTE, ...(shown.length ? shown.map(i => '  ' + inboxLine(i, opts.nowMs)) : ['  (empty)'])].join('\n')
 }
 
 /** The short Inbox note on the chat list's overview: the open items, at most `max`. */
-export function inboxGlance(ib: Inbox, max = 8): string {
+export function inboxGlance(ib: Inbox, max = 8, nowMs?: number): string {
   const open = ib.items.filter(inboxOpen)
   if (!open.length) return ''
   return [
     `Inbox (all chats, mcp__parklist__inbox_list for more): ${open.length} open. ${DATA_NOTE}`,
-    ...open.slice(0, max).map(i => '  ' + inboxLine(i)),
+    ...open.slice(0, max).map(i => '  ' + inboxLine(i, nowMs)),
     ...(open.length > max ? [`  ${open.length - max} more`] : []),
   ].join('\n')
 }
