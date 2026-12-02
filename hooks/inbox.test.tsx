@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { addToInbox, dueAt, emptyInbox, isOverdue, normalizeInbox, takeFromInbox, updateInbox } from './inbox'
+import { addToInbox, dailySummary, dueAt, emptyInbox, isOverdue, normalizeInbox, takeFromInbox, updateInbox } from './inbox'
 
 const PANE = {
   plugin: 'parklist',
@@ -345,4 +345,33 @@ test('an item past its real due date is overdue; words like Friday never are', a
   expect((await ui.find({ type: 'Text', text: /1 overdue/ }))?.text).toContain('1 overdue')
   await ui.unmount()
   void w
+})
+
+const seeded = () =>
+  addToInbox(emptyInbox(), [{ title: 'Pay the old bill', due: '2026-11-20' }, { title: 'Renew the domain', due: '2026-12-20' }, { title: 'Read later' }],
+    { session: 'S0', title: 'earlier chat' }, NOW, 'S0:1').ib
+
+test('the morning summary shows once a day, in the first chat that opens', async ($, on) => {
+  const w = world(on)
+  w.files.set(INBOX, { text: JSON.stringify(seeded()), mtimeMs: 50 })
+  expect(dailySummary(seeded(), Date.parse(NOW))).toBe('Inbox today: 3 items, 1 due today or overdue (I1)')
+
+  await $.session.start(start)
+  expect(w.toasts.filter(t => t.startsWith('Inbox today:'))).toEqual(['Inbox today: 3 items, 1 due today or overdue (I1)'])
+  await $.prompt.submit({ text: 'good morning', wait: false, origin: { kind: 'composer' } })
+  expect(w.prompts.at(-1)?.context.join('\n')).toContain('parklist morning summary')
+  await $.prompt.submit({ text: 'next', wait: false, origin: { kind: 'composer' } })
+  expect(w.prompts.at(-1)?.context.join('\n') ?? '').not.toContain('morning summary') // once, not every prompt
+
+  // Another chat opened later the same day stays quiet.
+  await $.session.start(start)
+  expect(w.toasts.filter(t => t.startsWith('Inbox today:')).length).toBe(1)
+})
+
+test('the morning summary can be turned off', { options: { dailySummary: false } }, async ($, on) => {
+  const w = world(on)
+  w.files.set(INBOX, { text: JSON.stringify(seeded()), mtimeMs: 50 })
+  await $.session.start(start)
+  expect(w.toasts.filter(t => t.startsWith('Inbox today:'))).toEqual([])
+  expect(w.files.has('/data/shared/daily.json')).toBe(false)
 })
