@@ -103,18 +103,21 @@ def why_not_runnable(item: dict | None, require_approval: bool = True) -> str:
     return ""
 
 
-def approve(data_dir: str, item_id: str, by: str, stamp: str | None = None) -> str:
-    """Records the person's approval; returns an error, or empty."""
+def approve(data_dir: str, item_id: str, by: str, stamp: str | None = None, expected: dict | None = None) -> str:
+    """Records the person's approval; returns an error, or empty. With `expected`, only
+    if the item is still exactly what the person was shown, checked under the lock."""
     stamp = stamp or rem.now_iso()
     err: list[str] = []
 
     def change(ib: dict) -> bool:
         i = find(ib, item_id)
         bad = why_not_runnable(i, require_approval=False)
+        if not bad and expected is not None and snapshot(i) != expected:
+            bad = "the item changed while the dialog was open; approve it again"
         if bad:
             err.append(bad)
             return False
-        i["run"] = {"approved": stamp, "by": by, "snapshot": snapshot(i), "at": i["due"], "state": "approved"}
+        i["run"] = {"approved": stamp, "by": by, "snapshot": expected or snapshot(i), "at": i["due"], "state": "approved"}
         rem._note(i, stamp, f"run approved ({by}) for {i['due']}")
         return True
 
@@ -122,12 +125,24 @@ def approve(data_dir: str, item_id: str, by: str, stamp: str | None = None) -> s
     return err[0] if err else ""
 
 
+MAX_DIALOG_TASK = 1500
+CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+def _clean(text: str, keep_newlines: bool) -> str:
+    text = CONTROL.sub(" ", text or "")
+    return text if keep_newlines else " ".join(text.split())
+
+
 def _dialog_text(item: dict) -> str:
+    """Everything the run will be given, in full: the task, then where and when it runs."""
     src = item.get("from") or {}
-    lines = [f"Claude will run this at {item['due']}, on its own, in a headless session:", "", item["title"]]
+    lines = [f"Claude will run this at {item['due']}, on its own, in a headless session.", "",
+             "TASK (as parked in the Inbox):", _clean(item["title"], False)]
     if item.get("detail"):
-        lines += ["", item["detail"][:600]]
-    lines += ["", f"Folder: {src.get('cwd') or 'your home folder'}", f"Parked in chat: {src.get('title', '?')}"]
+        lines += ["", _clean(item["detail"], True)]
+    lines += ["", "RUNS IN:", f"Folder: {_clean(src.get('cwd') or 'your home folder', False)}",
+              f"Parked in chat: {_clean(src.get('title', '?'), False)}"]
     return "\n".join(lines)
 
 
@@ -151,14 +166,12 @@ def approve_with_dialog(data_dir: str, item_id: str, confirm: Callable[[str], bo
     if bad:
         return bad
     assert i is not None
+    if len(i["title"]) + len(i.get("detail") or "") > MAX_DIALOG_TASK:
+        return f"the task is longer than {MAX_DIALOG_TASK} characters, too long to show in full; shorten its detail first"
     seen = snapshot(i)
     if not confirm(_dialog_text(i)):
         return "not approved"
-    # Approve what the person saw: refuse if the item changed while the dialog was open.
-    now = find(rem._load(inbox_path(data_dir)), item_id)
-    if not now or snapshot(now) != seen:
-        return "the item changed while the dialog was open; approve it again"
-    return approve(data_dir, item_id, "dialog")
+    return approve(data_dir, item_id, "dialog", expected=seen)
 
 
 # launchd: one job per approved item, fired once at its due minute, removed by the run.

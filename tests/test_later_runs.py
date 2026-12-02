@@ -175,6 +175,14 @@ class LaterRuns(unittest.TestCase):
 
         self.assertIn("changed while the dialog was open", pl.approve_with_dialog(self.data, "I2", confirm=edit_then_yes))
 
+        # Shown in full, or not at all.
+        self.write(self.item(id="I3", detail="x" * 2000), self.item(id="I4", title="Line one\x1b[2J\nLine two"))
+        self.assertIn("too long to show in full", pl.approve_with_dialog(self.data, "I3", confirm=lambda t: True))
+        texts: list[str] = []
+        pl.approve_with_dialog(self.data, "I4", confirm=lambda t: texts.append(t) or False)
+        self.assertIn("Line one [2J Line two", texts[0])
+        self.assertNotIn("\x1b", texts[0])
+
     def test_a_run_refuses_a_new_folder_after_approval(self) -> None:
         self.write(self.item())
         pl.approve(self.data, "I1", "pane")
