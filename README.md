@@ -153,4 +153,4 @@ Issues and pull requests are welcome. Coding agents: start with [CLAUDE.md](CLAU
 
 ## Credits and license
 
-parklist is a fork of [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar) by Alex Ainscow, used under the MIT license. The per-chat sidebar, its sections, approvals, choices and shared guidance are his work. The shared Inbox, the Apple Reminders sync, scheduled runs and the features around them were added in this fork. MIT, see [LICENSE](LICENSE).
+Built on [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar) by Alex Ainscow. MIT, see [LICENSE](LICENSE).
