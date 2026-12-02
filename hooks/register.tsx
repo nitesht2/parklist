@@ -762,7 +762,9 @@ export const register: Register = (on, options: PluginOptions) => {
       queueReminders($)
     }
     if (cfg.laterRuns) {
-      // Approved runs whose time has come start from whichever chat checks first.
+      // Approved runs whose time has come start from whichever chat checks first:
+      // soon after a chat opens (catching up after sleep), then every minute.
+      $.clock.after(3000, () => void later($, 'due'))
       $.clock.every(60_000, () => void later($, 'due'))
     }
     if (e.isInteractive && (db?.items.some(isOpen) || ib.items.some(inboxOpen))) void show($, false)

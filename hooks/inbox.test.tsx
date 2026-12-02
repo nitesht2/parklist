@@ -289,6 +289,8 @@ test('only the person approves a run; editing the item withdraws it', { options:
   })
   on('prompt.compose', () => ({ sections: [] }))
   await $.session.start(start)
+  await w.clock.advance(3500)
+  expect(runs.at(-1)!.slice(-2)).toEqual(['later', 'due']) // a chat checks soon after it opens
   expect(await protocol($)).toContain('only they can approve a run')
   await $.tool.call({
     tool: 'mcp__parklist__inbox_add',
