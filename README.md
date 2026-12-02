@@ -49,18 +49,15 @@ Say "remind me", "park this" or "later" in any chat and it lands in a shared Inb
 
 Already using [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar)? Uninstall it first (`claude plugin uninstall todo@claude-todo-sidebar`), since both draw a sidebar. Your existing lists stay and parklist reads them.
 
-## How it compares
+## What parklist adds
 
-parklist is a fork of [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar), which gives each chat its own to-do sidebar kept by Claude. Everything it does is still here. parklist adds:
+parklist is built on [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar) by Alex Ainscow, which gives each chat its own to-do sidebar kept by Claude. It keeps all of that and adds:
 
-| | claude-todo-sidebar | parklist |
-|---|---|---|
-| To-do sidebar in each chat | ✅ | ✅ |
-| One Inbox shared by every chat | ❌ | ✅ |
-| "Remind me" / "park this" goes to that Inbox | ❌ | ✅ |
-| Reminders on your phone (Apple Reminders, optional) | ❌ | ✅ |
-| Claude does parked work at a time you approve (optional) | ❌ | ✅ |
-| Scripts and scheduled jobs can post to it | per chat | ✅ shared Inbox too |
+* **One Inbox shared by every chat**, shown in every chat's sidebar.
+* **"Remind me" / "park this" from any chat goes there**, so it outlives the chat.
+* **Reminders on your iPhone** through Apple Reminders (optional, macOS).
+* **Claude does parked work at a time you approve** (optional).
+* **Scripts and scheduled jobs can post to the shared Inbox.**
 
 ## In the sidebar
 
