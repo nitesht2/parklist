@@ -35,7 +35,6 @@ Say "remind me", "park this" or "later" in any chat and it lands in a shared Inb
    <details>
    <summary>Other ways to install</summary>
 
-   * One command from a terminal: `npx parklist` (checks Claude Code is installed, then adds parklist for every chat)
    * From a shell: `claude plugin install parklist --marketplace nitesht2/parklist`
    * In the desktop app: click **+** next to the prompt box, **Plugins**, **Add marketplace** with `nitesht2/parklist`, then **Add plugin**.
 
@@ -60,7 +59,9 @@ parklist is built on [claude-todo-sidebar](https://github.com/aainscow/claude-to
 * **"Remind me" / "park this" from any chat goes there**, so it outlives the chat.
 * **Reminders on your iPhone** through Apple Reminders (optional, macOS).
 * **Claude does parked work at a time you approve** (optional).
+* **Overdue items turn red**, items can carry **tags** (`#work`), and a short **morning summary** shows what is due today.
 * **Scripts and scheduled jobs can post to the shared Inbox.**
+* **Claude-friendly:** ask Claude to install it, and coding agents find what they need in [CLAUDE.md](CLAUDE.md).
 
 ## In the sidebar
 
@@ -113,6 +114,8 @@ echo '{"laterRuns":"true"}' | claude plugin configure parklist@parklist --values
 **Reminders aren't reaching my phone.** Check that the Apple Reminders list option is set, that macOS allowed Reminders access (see above), and that the list syncs through iCloud on your phone.
 
 **A scheduled run didn't start.** A run needs your **Approve run** press, and at least one Claude Code chat open at or after its time (or a scheduled script, see the reference). Logs are in `~/.claude/todo/shared/runs/`.
+
+**How do I update?** Run `claude plugin marketplace update parklist`, then `claude plugin update parklist@parklist`, and restart Claude Code. Or ask Claude to update parklist for you.
 
 **Where is my data?** In plain text files (JSON) under `~/.claude/todo/` on your computer. parklist makes no network calls of its own.
 
