@@ -95,7 +95,15 @@ export type Guidance = {
 export type InboxFor = 'user' | 'claude'
 
 /** The chat (or script) an Inbox item came from. */
-export type Origin = { session: string; title: string; cwd?: string }
+export type Origin = {
+  /** The chat's session id; empty for scripts. */
+  session: string
+  /** The chat's list title, else the start of its first message, else its folder. */
+  title: string
+  cwd?: string
+  /** The start of the chat's first message, so the person can recognise it. */
+  started?: string
+}
 
 /** One item of the Inbox every chat shares. */
 export type InboxItem = {

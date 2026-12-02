@@ -277,11 +277,42 @@ export function inboxLine(i: InboxItem, nowMs?: number): string {
   return parts.join(' — ')
 }
 
+/** A short, one-line snippet of a chat's first message, or undefined. */
+export function startedSnippet(text: string | undefined, max = 80): string | undefined {
+  const t = (text ?? '').replace(/\s+/g, ' ').trim()
+  if (!t) return undefined
+  return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t
+}
+
+const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{5,127}$/
+
+/** The shell command that reopens the chat an item was parked in, or undefined
+ * when it came from a script or its id looks wrong. The folder is single-quoted. */
+export function resumeCommand(o: Origin): string | undefined {
+  if (!o.session || !SESSION_ID.test(o.session)) return undefined
+  const resume = `claude --resume ${o.session}`
+  if (!o.cwd) return resume
+  return `cd '${o.cwd.replace(/'/g, `'\\''`)}' && ${resume}`
+}
+
+/** Where an item was parked, in one line: chat name, short id, folder, first message. */
+export function originLine(o: Origin, currentSession?: string): string {
+  const parts = [`"${o.title}"`]
+  if (o.session) parts.push(o.session === currentSession ? 'this chat' : `chat ${o.session.slice(0, 8)}`)
+  else parts.push('a script')
+  if (o.cwd) parts.push(o.cwd.replace(/\/+$/, '').split('/').pop() || o.cwd)
+  if (o.started && o.started !== o.title) parts.push(`started with "${o.started}"`)
+  return parts.join(' · ')
+}
+
 export function describeInbox(i: InboxItem): string {
   const out = [inboxLine(i)]
   if (i.detail) out.push(`detail: ${i.detail}`)
   if (i.refs?.length) out.push('refs: ' + i.refs.map(r => r.url ?? r.path ?? r.label).join('; '))
-  out.push(`parked in chat "${i.from.title}"${i.from.session ? ` (session ${i.from.session.slice(0, 8)})` : ''}${i.from.cwd ? ` in ${i.from.cwd}` : ''}`)
+  out.push(`parked in chat "${i.from.title}"${i.from.session ? ` (session ${i.from.session})` : ''}${i.from.cwd ? ` in ${i.from.cwd}` : ''}`)
+  if (i.from.started) out.push(`that chat started with: "${i.from.started}"`)
+  const resume = resumeCommand(i.from)
+  if (resume) out.push(`to reopen that chat in a terminal: ${resume}`)
   for (const l of (i.log ?? []).slice(-6)) out.push(`  ${l.at.slice(5, 16).replace('T', ' ')} ${l.by}: ${l.text}`)
   out.push(`created ${i.created}, updated ${i.updated}`)
   return out.join('\n')

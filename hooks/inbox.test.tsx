@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { addToInbox, dailySummary, dueAt, emptyInbox, isOverdue, normalizeInbox, takeFromInbox, updateInbox } from './inbox'
+import { addToInbox, dailySummary, dueAt, emptyInbox, isOverdue, normalizeInbox, originLine, resumeCommand, startedSnippet, takeFromInbox, updateInbox } from './inbox'
 
 const PANE = {
   plugin: 'parklist',
@@ -33,6 +33,7 @@ function world(on: On, afterWrite?: (path: string) => void) {
   mock.env(on, { CLAUDE_TODO_DIR: '/data', HOME: '/home/me' })
   on('session.id', () => ({ value: 'S1' }))
   on('session.cwd', () => ({ value: '/work/proj' }))
+  on('session.messages', () => ({ value: [{ role: 'user', text: '  Plan the\n tax return  ', toolUses: [] }] }))
   on('fs.stat', (_, e) => {
     const f = files.get(e.path)
     if (!f) throw new Error(`stat ${e.path} failed: ENOENT`)
@@ -133,7 +134,7 @@ test('"remind me" is an Inbox rule in every chat, and an item added here records
   }))
   expect(added).toContain('Added to the Inbox: I1, I2')
   expect(added).toContain('1 reminders for the person, 1 for Claude later')
-  expect(w.inbox().items[0].from).toEqual({ session: 'S1', title: 'Tax prep', cwd: '/work/proj' })
+  expect(w.inbox().items[0].from).toEqual({ session: 'S1', title: 'Tax prep', cwd: '/work/proj', started: 'Plan the tax return' })
   expect(w.chat()?.items ?? []).toEqual([]) // nothing went on this chat's list
 
   const listed = text(await $.tool.call({ tool: 'mcp__parklist__list' }))
@@ -183,7 +184,7 @@ test('the person can mark an Inbox item done or move it into this chat from the 
   const moved = w.chat().items[0]
   expect([moved.id, moved.section, moved.title]).toEqual(['T1', 'claude', 'Fix the flaky test'])
   expect(moved.detail).toContain('only on CI')
-  expect(moved.detail).toContain('From the Inbox (I2), parked in "proj"')
+  expect(moved.detail).toContain('From the Inbox (I2), parked in "Plan the tax return"')
 
   await w.clock.advance(2000)
   expect(w.prompts[0]?.text ?? '').toContain('the person moved it here from the Inbox')
@@ -270,6 +271,35 @@ test('with a Reminders list set, a sync runs soon after an Inbox change and ever
   expect(w.toasts.filter(t => t.includes('Reminders: not allowed')).length).toBe(1) // said once, not every minute
 })
 
+test('an Inbox item says which chat it came from and how to reopen it', async ($, on) => {
+  const w = world(on)
+  const copies: string[] = []
+  on('ui.copy', (_, e) => { copies.push(e.text); return { value: { isCopied: true } } })
+  const other = addToInbox(emptyInbox(), [{ title: 'Renew the domain' }],
+    { session: 'a1b2c3d4-0000-1111-2222-333344445555', title: 'Website', cwd: "/work/it's site", started: 'Fix the footer links' }, NOW, 'S2:1')
+  w.files.set(INBOX, { text: JSON.stringify(other.ib), mtimeMs: 1000 })
+  await $.session.start(start)
+  await $.tool.call({ tool: 'mcp__parklist__inbox_add', items: [{ title: 'Mine' }] })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'row:I1' })
+  expect((await ui.find({ type: 'Text', text: /Parked in/ }))?.text).toContain('Parked in "Website" · chat a1b2c3d4 · it\'s site · started with "Fix the footer links"')
+  await ui.press({ key: 'iresume:I1' })
+  expect(copies).toEqual(["cd '/work/it'\\''s site' && claude --resume a1b2c3d4-0000-1111-2222-333344445555"])
+  await ui.press({ key: 'row:I2' })
+  expect((await ui.find({ type: 'Text', text: /Parked in/ }))?.text).toContain('this chat')
+  expect(await ui.find({ key: 'iresume:I2' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('resume commands refuse odd session ids and snippets stay short', () => {
+  expect(resumeCommand({ session: '', title: 'cron' })).toBeUndefined()
+  expect(resumeCommand({ session: 'x; echo hi', title: 'bad' })).toBeUndefined()
+  expect(resumeCommand({ session: 'abcdef12', title: 'ok' })).toBe('claude --resume abcdef12')
+  expect(originLine({ session: '', title: 'nightly job' })).toBe('"nightly job" · a script')
+  expect(startedSnippet('a'.repeat(200))!.length).toBe(80)
+  expect(startedSnippet('   ')).toBeUndefined()
+})
+
 test('no Approve run button unless scheduled runs are on', async ($, on) => {
   world(on)
   await $.session.start(start)
@@ -311,7 +341,7 @@ test('only the person approves a run; editing the item withdraws it', { options:
   await ui.press({ key: 'irun:I1' })
   const run = w.inbox().items[0].run
   expect([run.state, run.by, run.at]).toEqual(['approved', 'pane', '2026-12-04 10:30'])
-  expect(run.snapshot).toEqual({ title: 'Summarise the PRs', detail: 'one line each', due: '2026-12-04 10:30', for: 'claude', cwd: '/work/proj', chat: 'proj' })
+  expect(run.snapshot).toEqual({ title: 'Summarise the PRs', detail: 'one line each', due: '2026-12-04 10:30', for: 'claude', cwd: '/work/proj', chat: 'Plan the tax return' })
   expect(runs.at(-1)!.slice(-3)).toEqual(['later', 'schedule', 'I1'])
   await ui.unmount()
 
