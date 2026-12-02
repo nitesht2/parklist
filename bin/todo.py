@@ -14,6 +14,9 @@ seconds of a change, and Claude hears of every status change made here.
   todo.py guidance                      the guidance every chat follows
   todo.py guidance add "Name the person on anything that waits on a human."
   todo.py guidance rm G2
+  todo.py inbox                         the Inbox every chat shares
+  todo.py inbox add "Call the bank" due=Friday [for=claude] [detail=...]
+  todo.py inbox done I3                 (or drop I3, reopen I3)
 
 -s defaults to the most recently changed file. --wake starts a Claude turn
 when the pane sees the change (if the chat has auto-submit on).
@@ -124,6 +127,85 @@ def guidance(args):
     print("saved; every chat reads it within seconds")
 
 
+def inbox_path():
+    return os.path.join(data_dir(), "shared", "inbox.json")
+
+
+def load_inbox():
+    path = inbox_path()
+    if not os.path.exists(path):
+        return {"version": 1, "rev": 0, "updated": "", "writer": "", "nextId": 1, "items": []}
+    return load(path)
+
+
+def inbox_line(i):
+    due = f" — due {i['due']}" if i.get("due") else ""
+    src = (i.get("from") or {}).get("title", "?")
+    return f"{i['id']:>4} {i.get('for', 'user'):<6} {i['status']:<7} {i['title']}{due} — from \"{src}\""
+
+
+INBOX_FIELDS = {"for", "due", "detail"}
+INBOX_STATUS = {"done": "done", "drop": "dropped", "reopen": "todo"}
+DONE_KEEP = 50
+
+
+def inbox(args):
+    """List, add to or close items of the Inbox every chat shares, under a flock."""
+    if args.action == "list":
+        ib = load_inbox()
+        items = ib.get("items", [])
+        shown = [i for i in items if args.all or i.get("status") == "todo"]
+        print(f"Inbox ({len([i for i in items if i.get('status') == 'todo'])} open)  [{inbox_path()}]")
+        for i in shown:
+            print(inbox_line(i))
+        return
+    if not args.rest:
+        sys.exit("inbox add needs a title; done, drop and reopen need an id (I3)")
+    path = inbox_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        ib = load_inbox()
+        items = ib.setdefault("items", [])
+        if args.action == "add":
+            pairs = {}
+            for p in args.rest[1:]:
+                if "=" not in p:
+                    sys.exit(f"expected key=value, got {p!r}")
+                k, v = p.split("=", 1)
+                if k not in INBOX_FIELDS:
+                    sys.exit(f"unknown field {k!r}; one of {sorted(INBOX_FIELDS)}")
+                pairs[k] = v.strip()
+            who = pairs.pop("for", "user")
+            if who not in ("user", "claude"):
+                sys.exit("for must be user (a reminder for you) or claude (work for Claude later)")
+            n = int(ib.get("nextId", 1))
+            i = {"id": f"I{n}", "title": args.rest[0], "for": who, "status": "todo",
+                 "from": {"session": "", "title": args.source}, "created": now(), "updated": now(),
+                 **{k: v for k, v in pairs.items() if v}}
+            ib["nextId"] = n + 1
+            items.append(i)
+            text = f'added from "{args.source}"'
+        else:
+            want = args.rest[0].lstrip("#").upper()
+            match = [i for i in items if i["id"] == want]
+            if not match:
+                sys.exit(f"no inbox item {want}")
+            i = match[0]
+            old, i["status"] = i.get("status"), INBOX_STATUS[args.action]
+            text = f"{old} -> {i['status']}"
+        i.setdefault("log", []).append({"at": now(), "by": "external", "text": text})
+        i["log"] = i["log"][-20:]
+        i["updated"] = now()
+        finished = sorted((x for x in items if x.get("status") != "todo"), key=lambda x: x.get("updated", ""), reverse=True)
+        old_ids = {x["id"] for x in finished[DONE_KEEP:]}
+        ib["items"] = [x for x in items if x["id"] not in old_ids]
+        ib["writer"] = f"cli:{os.getpid()}"
+        save(path, ib)
+    print(inbox_line(i))
+    print("saved; every chat's sidebar shows it within seconds")
+
+
 def is_open(i):
     return i.get("status") not in ("done", "dropped")
 
@@ -184,6 +266,11 @@ def main():
     st.add_argument("id")
     st.add_argument("pairs", nargs="+")
     st.add_argument("--wake", action="store_true")
+    ib = sub.add_parser("inbox", help="the Inbox every chat shares")
+    ib.add_argument("action", nargs="?", default="list", choices=["list", "add", "done", "drop", "reopen"])
+    ib.add_argument("rest", nargs="*", help='add: "title" [due=...] [for=user|claude] [detail=...]; done/drop/reopen: I3')
+    ib.add_argument("--all", action="store_true", help="list: include finished items")
+    ib.add_argument("--from", dest="source", default="todo.py", help="add: where the item came from (default todo.py)")
     gd = sub.add_parser("guidance")
     gd.add_argument("action", nargs="?", default="show", choices=["show", "add", "rm"])
     gd.add_argument("text", nargs="?", default="")
@@ -193,6 +280,10 @@ def main():
     ad.add_argument("pairs", nargs="*")
     ad.add_argument("--wake", action="store_true")
     a = ap.parse_args()
+
+    if a.cmd == "inbox":
+        inbox(a)
+        return
 
     if a.cmd == "guidance":
         if a.action != "show" and not a.text:
