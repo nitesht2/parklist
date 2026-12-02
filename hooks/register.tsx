@@ -43,6 +43,7 @@ import {
   inboxInputOf,
   inboxLine,
   inboxOpen,
+  isOverdue,
   inboxOverview,
   normalizeInbox,
   takeFromInbox,
@@ -819,7 +820,7 @@ export const register: Register = (on, options: PluginOptions) => {
     const pre = await lead($)
     const db = (await load($)) ?? emptyDb('', await $.session.cwd(), '')
     const section = typeof input.section === 'string' && input.section ? (input.section.toLowerCase() as Section) : undefined
-    const glance = section ? '' : inboxGlance(await loadInbox($))
+    const glance = section ? '' : inboxGlance(await loadInbox($), 8, await $.clock.now())
     return {
       result:
         pre +
@@ -931,7 +932,7 @@ export const register: Register = (on, options: PluginOptions) => {
         ...(toPark.length && r.touched.length === inputs.length ? [`Parked from this chat: ${parkedAs.map(p => `${p.chat} -> ${p.inbox}`).join(', ')}`] : []),
         ...[...errors, ...r.errors].map(x => `Error: ${x}`),
         '',
-        inboxOverview(ib),
+        inboxOverview(ib, { nowMs: await $.clock.now() }),
       ].join('\n'),
     }
   })
@@ -949,7 +950,7 @@ export const register: Register = (on, options: PluginOptions) => {
       }
     }
     const who = typeof input.for === 'string' ? input.for : undefined
-    return { result: inboxOverview(ib, { includeDone: input.includeDone === true, for: who }) }
+    return { result: inboxOverview(ib, { includeDone: input.includeDone === true, for: who, nowMs: await $.clock.now() }) }
   })
 
   on('tool.call', { tool: 'mcp__parklist__inbox_update' }, async ($, e) => {
@@ -972,7 +973,7 @@ export const register: Register = (on, options: PluginOptions) => {
     }
     if (!out.length) out.push('Nothing changed. Pass updates [{id, ...}] or take [ids].')
     const ib = await read($, inbox)
-    return { result: [...out, '', inboxOverview(ib)].join('\n') }
+    return { result: [...out, '', inboxOverview(ib, { nowMs: await $.clock.now() })].join('\n') }
   })
 
   on('tool.call', { tool: 'mcp__parklist__guidance' }, async ($, e) => {
@@ -1111,6 +1112,7 @@ export const register: Register = (on, options: PluginOptions) => {
         {n && n.blocked - n.external > 0 ? <Text color="error">✖ {n.blocked - n.external} blocked  </Text> : ''}
         {n && !n.doing && n.idle ? <Text color="warning">? {n.idle} wait on nothing  </Text> : ''}
         {inboxNow.length ? <Text color="suggestion">✉ {inboxNow.length} in Inbox  </Text> : ''}
+        {inboxNow.some(i => isOverdue(i, nowMs)) ? <Text color="error">⚠ {inboxNow.filter(i => isOverdue(i, nowMs)).length} overdue  </Text> : ''}
         {n ? <Text dimColor>✓ {n.done}</Text> : ''}
       </Text>
     )
@@ -1377,13 +1379,14 @@ export const register: Register = (on, options: PluginOptions) => {
 
     const inboxRow = (i: InboxItem) => {
       const picked = v.selected === i.id
+      const late = isOverdue(i, nowMs)
       return (
         <Box key={`i:${i.id}`} flexDirection="column">
           <Button key={`row:${i.id}`} plain onPress={() => select(i.id)}>
-            <Text color={i.for === 'user' ? 'warning' : 'suggestion'} bold={picked}>
+            <Text color={late ? 'error' : i.for === 'user' ? 'warning' : 'suggestion'} bold={picked}>
               {picked ? '▾' : ' '}{i.for === 'user' ? '✉' : '◇'} {i.id} {i.title}
             </Text>
-            {i.due ? <Text color="warning"> · {i.due}</Text> : ''}
+            {i.due ? <Text color={late ? 'error' : 'warning'}> · {late ? 'overdue ' : ''}{i.due}</Text> : ''}
             {i.run?.state === 'scheduled' || i.run?.state === 'running' ? <Text color="suggestion"> · ⏱ {i.run.state}</Text> : ''}
             <Text dimColor> · {i.from.title}</Text>
           </Button>

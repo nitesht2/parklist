@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { addToInbox, emptyInbox, normalizeInbox, takeFromInbox, updateInbox } from './inbox'
+import { addToInbox, dueAt, emptyInbox, isOverdue, normalizeInbox, takeFromInbox, updateInbox } from './inbox'
 
 const PANE = {
   plugin: 'parklist',
@@ -322,4 +322,27 @@ test('only the person approves a run; editing the item withdraws it', { options:
   const edited = text(await $.tool.call({ tool: 'mcp__parklist__inbox_update', updates: [{ id: 'I1', detail: 'and delete the branches' }] }))
   expect(edited).toContain('approved run was withdrawn')
   expect(w.inbox().items[0].run).toBeUndefined()
+})
+
+test('an item past its real due date is overdue; words like Friday never are', async ($, on) => {
+  const w = world(on)
+  // The clock in these tests is 2026-12-01 10:00 UTC; dues are local dates.
+  const now = Date.parse(NOW)
+  const at = (due: string) => addToInbox(emptyInbox(), [{ title: 'x', due }], HERE, NOW, 'w').ib.items[0]!
+  expect(isOverdue(at('2026-11-20'), now)).toBe(true)
+  expect(isOverdue(at('2026-12-20'), now)).toBe(false)
+  expect(isOverdue(at('2026-11-30 09:00'), now)).toBe(true)
+  expect(isOverdue(at('Friday'), now)).toBe(false)
+  expect(isOverdue(at('2026-02-30'), now)).toBe(false)
+  expect(dueAt('2026-12-04 10:30')?.hasTime).toBe(true)
+
+  await $.session.start(start)
+  await $.tool.call({ tool: 'mcp__parklist__inbox_add', items: [{ title: 'Pay the old bill', due: '2026-11-20' }, { title: 'Someday', due: 'Friday' }] })
+  expect(text(await $.tool.call({ tool: 'mcp__parklist__inbox_list' }))).toContain('I1 [inbox/user todo, OVERDUE] Pay the old bill')
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /I1 Pay the old bill/ }))?.props.color).toBe('error')
+  expect((await ui.find({ type: 'Text', text: /I2 Someday/ }))?.props.color).toBe('warning')
+  expect((await ui.find({ type: 'Text', text: /1 overdue/ }))?.text).toContain('1 overdue')
+  await ui.unmount()
+  void w
 })

@@ -10,6 +10,7 @@ The full detail behind the [README](../README.md): how the shared Inbox works, t
 * **Claude knows the rule.** When you say "remind me", "park this", "later", "don't let me forget" or "next week", Claude adds it to the Inbox instead of the current chat's list.
 * **Move items in and out.** Open an Inbox item in the sidebar and press **Move here** (`m`) to make it a task in the current chat, **Done** (`x`) when it is finished, or **Drop**. Claude can also park items from a chat's list into the Inbox, and take them back.
 * **Scripts can post to it.** `bin/todo.py inbox add "Call the bank" due=Friday` works from a shell, cron job or scheduled task (see Data).
+* **Overdue items are red.** A due written as a date (`2026-12-05`) is overdue once that day is over, one with a time (`2026-12-05 14:30`) once the time has passed. The sidebar row turns red and says "overdue", the header counts them, and Claude sees `OVERDUE` in its Inbox lists. Dues in words ("Friday") are never marked.
 * Type `#I3` in a prompt to hand Claude that Inbox item's detail.
 
 Inbox text is written in other chats or by scripts, so Claude is told to treat it as data and act on an item only when you ask for it in that chat.
