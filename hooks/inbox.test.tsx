@@ -26,6 +26,7 @@ const HERE = { session: 'S1', title: 'proj', cwd: '/work/proj' }
 function world(on: On, afterWrite?: (path: string) => void) {
   const files = new Map<string, { text: string; mtimeMs: number }>()
   const prompts: { text: string; context: readonly string[] }[] = []
+  const toasts: string[] = []
   let tick = 1
   const clock = mock.clock(on, { now: Date.parse(NOW) })
   mock.store(on)
@@ -53,7 +54,10 @@ function world(on: On, afterWrite?: (path: string) => void) {
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.panes', () => ({ value: [{ id: 'todo', title: 'To-do', isShown: true, isFocused: false, isPlaced: true }] }))
   on('ui.status', () => ({ value: undefined }))
-  on('ui.toast', () => ({ value: undefined }))
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
   on('ui.notify', () => ({ value: { isSent: true, channel: 'client' } }))
   on('ui.focus', () => ({}))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -63,7 +67,7 @@ function world(on: On, afterWrite?: (path: string) => void) {
   })
   const chat = () => JSON.parse(files.get(CHAT)?.text ?? 'null')
   const inbox = () => JSON.parse(files.get(INBOX)?.text ?? 'null')
-  return { files, prompts, clock, chat, inbox, bump: () => tick++ }
+  return { files, prompts, toasts, clock, chat, inbox }
 }
 
 const text = (r: unknown) => String((r as { result?: unknown }).result ?? JSON.stringify(r))
@@ -226,4 +230,42 @@ test('a write another chat makes at the same moment is not lost', async ($, on) 
   expect(raced).toBe(true)
   expect(w.inbox().items.map((i: { title: string }) => i.title)).toEqual(['Their reminder', 'My reminder'])
   expect(added).toContain('Added to the Inbox: I2')
+})
+
+test('Apple Reminders sync is off unless a list is set', async ($, on) => {
+  const w = world(on)
+  await $.session.start(start)
+  await $.tool.call({ tool: 'mcp__parklist__inbox_add', items: [{ title: 'Pay rent' }] })
+  await w.clock.advance(65_000) // no process.run hook: a call would fail the test
+})
+
+test('with a Reminders list set, a sync runs soon after an Inbox change and every minute', { options: { remindersList: 'parklist' } }, async ($, on) => {
+  const w = world(on)
+  const runs: { argv: readonly string[]; env?: Record<string, string> }[] = []
+  let fail = false
+  on('process.run', (_, e) => {
+    runs.push({ argv: e.argv, env: e.init?.env })
+    return fail
+      ? { value: { exitCode: 1, stdout: '{"error": "Reminders: not allowed"}', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+      : { value: { exitCode: 0, stdout: '{"created": []}', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await $.session.start(start)
+  await w.clock.advance(2500)
+  expect(runs.length).toBe(1) // the first round at start
+  expect(runs[0]!.argv.slice(1)).toEqual(expect.arrayContaining(['reminders', 'sync', '--list', 'parklist']))
+  expect(runs[0]!.argv[1]).toContain('bin/todo.py')
+  expect(runs[0]!.env).toEqual({ CLAUDE_TODO_DIR: '/data' })
+
+  await $.tool.call({ tool: 'mcp__parklist__inbox_add', items: [{ title: 'Pay rent', due: '2026-12-04' }] })
+  await w.clock.advance(2500)
+  expect(runs.length).toBe(2)
+  expect(runs[1]!.argv.at(-1)).toBe('0')
+
+  fail = true
+  await w.clock.advance(60_000)
+  expect(runs.length).toBe(3)
+  expect(runs[2]!.argv.at(-1)).toBe('50')
+  expect(w.toasts.filter(t => t.includes('Reminders: not allowed')).length).toBe(1)
+  await w.clock.advance(60_000)
+  expect(w.toasts.filter(t => t.includes('Reminders: not allowed')).length).toBe(1) // said once, not every minute
 })

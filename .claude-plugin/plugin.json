@@ -1,6 +1,6 @@
 {
   "name": "parklist",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A to-do sidebar the agent keeps per chat, plus one Inbox shared by every chat: park reminders and later work in one chat, see them in all of them. Fork of claude-todo-sidebar.",
   "author": {
     "name": "nitesht2",
@@ -33,6 +33,12 @@
       "title": "Stale after (minutes)",
       "description": "A doing item not updated for this long is marked stale.",
       "default": 30
+    },
+    "remindersList": {
+      "type": "string",
+      "title": "Apple Reminders list (macOS)",
+      "description": "Off when empty. The name of a Reminders list (made if missing) that Inbox reminders are copied into, so they reach your phone through iCloud; ticking one off there marks it done here, and done here completes it there. Needs python3 and macOS permission for Reminders.",
+      "default": ""
     }
   }
 }
