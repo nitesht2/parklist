@@ -728,7 +728,7 @@ export const register: Register = (on, options: PluginOptions) => {
     staleMs: Number(options.staleMinutes ?? 30) * 60_000,
     dataDir: String(options.dataDir || '~/.claude/todo'),
     remindersList: String(options.remindersList ?? '').trim(),
-    laterRuns: options.laterRuns === true,
+    laterRuns: options.laterRuns === true || String(options.laterRuns) === 'true',
   }
 
   on('session.start', async ($, e, next) => {
