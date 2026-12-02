@@ -137,6 +137,15 @@ class LaterRuns(unittest.TestCase):
         self.assertEqual(self.get()["run"]["state"], "refused")
         self.assertIn("refused", pl.run(self.data, "I2", claude=never, agents_dir=self.agents, launchctl=self.launchctl))
 
+        # The run checks the same rules as the dialog, so the two cannot disagree.
+        self.write(self.item(id="I3", detail="ok \u202e"))
+        with open(pl.inbox_path(self.data)) as f:
+            ib = json.load(f)
+        ib["items"][0]["run"] = {"approved": "x", "snapshot": pl.snapshot(ib["items"][0]), "state": "scheduled"}
+        with open(pl.inbox_path(self.data), "w") as f:
+            json.dump(ib, f)
+        self.assertIn("hidden or control character", pl.run(self.data, "I3", claude=never, agents_dir=self.agents, launchctl=self.launchctl))
+
     def test_cancel_removes_the_job_and_the_approval(self) -> None:
         self.write(self.item())
         pl.approve(self.data, "I1", "pane")
@@ -175,13 +184,26 @@ class LaterRuns(unittest.TestCase):
 
         self.assertIn("changed while the dialog was open", pl.approve_with_dialog(self.data, "I2", confirm=edit_then_yes))
 
-        # Shown in full, or not at all.
-        self.write(self.item(id="I3", detail="x" * 2000), self.item(id="I4", title="Line one\x1b[2J\nLine two"))
-        self.assertIn("too long to show in full", pl.approve_with_dialog(self.data, "I3", confirm=lambda t: True))
+        # Shown exactly as the run gets it, or refused.
+        never = lambda t: self.fail("no dialog for text that cannot be shown as is")  # noqa: E731
+        cases = {
+            "too long to show in full": self.item(id="I3", detail="x" * 2000),
+            "hidden or control character (U+001B)": self.item(id="I4", title="Line one\x1b[2J"),
+            "hidden or control character (U+202E)": self.item(id="I5", detail="ok \u202e txt.exe"),
+            "hidden or control character (U+000A)": self.item(id="I6", **{"from": {"session": "S", "title": "a\nFolder: /", "cwd": self.work}}),
+            "more than 30 lines": self.item(id="I7", detail="\n" * 40),
+            "folder is longer than 300": self.item(id="I8", **{"from": {"session": "S", "title": "c", "cwd": "/" + "d" * 400}}),
+        }
+        self.write(*cases.values())
+        for why, it in cases.items():
+            self.assertIn(why, pl.approve_with_dialog(self.data, it["id"], confirm=never))
+
+        # The facts come first, the task after, fenced.
+        self.write(self.item(id="I9"))
         texts: list[str] = []
-        pl.approve_with_dialog(self.data, "I4", confirm=lambda t: texts.append(t) or False)
-        self.assertIn("Line one [2J Line two", texts[0])
-        self.assertNotIn("\x1b", texts[0])
+        pl.approve_with_dialog(self.data, "I9", confirm=lambda t: texts.append(t) or False)
+        self.assertLess(texts[0].index("Folder:"), texts[0].index("----- TASK"))
+        self.assertTrue(texts[0].endswith("----- END OF TASK -----"))
 
     def test_a_run_refuses_a_new_folder_after_approval(self) -> None:
         self.write(self.item())

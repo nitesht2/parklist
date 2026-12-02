@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from typing import Callable
 
 import parklist_reminders as rem
@@ -126,23 +127,43 @@ def approve(data_dir: str, item_id: str, by: str, stamp: str | None = None, expe
 
 
 MAX_DIALOG_TASK = 1500
-CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+MAX_LINE_FIELD = 300
+MAX_DETAIL_LINES = 30
+HIDDEN = {"Cc", "Cf", "Co", "Cs", "Cn", "Zl", "Zp"}
 
 
-def _clean(text: str, keep_newlines: bool) -> str:
-    text = CONTROL.sub(" ", text or "")
-    return text if keep_newlines else " ".join(text.split())
+def shown_as_is_problem(item: dict) -> str:
+    """Empty when the item can be shown to the person exactly as the run will get it; else why not.
+    Refusing beats cleaning: the dialog and the run's prompt must hold the same text."""
+    src = item.get("from") or {}
+    single = {"title": item.get("title") or "", "folder": src.get("cwd") or "", "chat name": src.get("title") or ""}
+    detail = item.get("detail") or ""
+    for name, text in [*single.items(), ("detail", detail)]:
+        for ch in text:
+            if ch == "\n" and name == "detail":
+                continue
+            if unicodedata.category(ch) in HIDDEN or ch in "\u2028\u2029":
+                return f"its {name} holds a hidden or control character (U+{ord(ch):04X}); edit it first"
+    for name, text in single.items():
+        if len(text) > MAX_LINE_FIELD:
+            return f"its {name} is longer than {MAX_LINE_FIELD} characters"
+    if len(single["title"]) + len(detail) > MAX_DIALOG_TASK:
+        return f"the task is longer than {MAX_DIALOG_TASK} characters, too long to show in full; shorten its detail first"
+    if detail.count("\n") >= MAX_DETAIL_LINES:
+        return f"its detail has more than {MAX_DETAIL_LINES} lines; shorten it first"
+    return ""
 
 
 def _dialog_text(item: dict) -> str:
-    """Everything the run will be given, in full: the task, then where and when it runs."""
+    """Where and when first (from the Inbox's own fields), then the task in full, fenced."""
     src = item.get("from") or {}
-    lines = [f"Claude will run this at {item['due']}, on its own, in a headless session.", "",
-             "TASK (as parked in the Inbox):", _clean(item["title"], False)]
+    lines = [f"Claude will run this at {item['due']}, on its own, in a headless session.",
+             f"Folder: {src.get('cwd') or 'your home folder'}",
+             f"Parked in chat: {src.get('title', '?')}",
+             "", "----- TASK, as parked in the Inbox -----", item["title"]]
     if item.get("detail"):
-        lines += ["", _clean(item["detail"], True)]
-    lines += ["", "RUNS IN:", f"Folder: {_clean(src.get('cwd') or 'your home folder', False)}",
-              f"Parked in chat: {_clean(src.get('title', '?'), False)}"]
+        lines += ["", item["detail"]]
+    lines += ["----- END OF TASK -----"]
     return "\n".join(lines)
 
 
@@ -166,8 +187,9 @@ def approve_with_dialog(data_dir: str, item_id: str, confirm: Callable[[str], bo
     if bad:
         return bad
     assert i is not None
-    if len(i["title"]) + len(i.get("detail") or "") > MAX_DIALOG_TASK:
-        return f"the task is longer than {MAX_DIALOG_TASK} characters, too long to show in full; shorten its detail first"
+    bad = shown_as_is_problem(i)
+    if bad:
+        return bad
     seen = snapshot(i)
     if not confirm(_dialog_text(i)):
         return "not approved"
@@ -298,7 +320,7 @@ def run(data_dir: str, item_id: str, *, claude: Callable[[str, str], tuple[int, 
 
     def claim(ib: dict) -> bool:
         i = find(ib, item_id)
-        bad = why_not_runnable(i)
+        bad = why_not_runnable(i) or (shown_as_is_problem(i) if i else "")
         if not bad and (i.get("run") or {}).get("state") == "running":
             bad = "it is already running"
         if bad:
