@@ -45,7 +45,7 @@ Say "remind me", "park this" or "later" in any chat and it lands in a shared Inb
    * "What's in my Inbox?"
    * "Move #I3 into this chat and let's do it."
 
-3. **See it.** The item shows in the **Inbox (all chats)** section of the sidebar, in every chat. Type `/todo` to show or hide the sidebar.
+3. **See it.** The item shows in the **Inbox (all chats)** section of the sidebar, in every chat. Type `/parklist` to show or hide the sidebar (`/todo` works too).
 
 Already using [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar)? Uninstall it first (`claude plugin uninstall todo@claude-todo-sidebar`), since both draw a sidebar. Your existing lists stay and parklist reads them.
 
@@ -102,7 +102,7 @@ echo '{"laterRuns":"true"}' | claude plugin configure parklist@parklist --values
 
 ## FAQ
 
-**The sidebar doesn't show.** Plugins load in new chats only, so open a new one. Then type `/todo`. In a narrow terminal, a one-line bar above the prompt shows instead.
+**The sidebar doesn't show.** Plugins load in new chats only, so open a new one. Then type `/parklist`. In a narrow terminal, a one-line bar above the prompt shows instead.
 
 **Reminders aren't reaching my phone.** Check that the Apple Reminders list option is set, that macOS allowed Reminders access (see above), and that the list syncs through iCloud on your phone.
 

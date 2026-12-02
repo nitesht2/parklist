@@ -49,7 +49,7 @@ function world(on: On, afterWrite?: (path: string) => void) {
     return { value: undefined }
   })
   on('fs.list', () => ({ value: [] }))
-  on('command.register', () => ({ value: { command: 'todo' } }))
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('tool.register', (_, e) => ({ value: { tool: `mcp__parklist__${e.name}` } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.panes', () => ({ value: [{ id: 'todo', title: 'To-do', isShown: true, isFocused: false, isPlaced: true }] }))
