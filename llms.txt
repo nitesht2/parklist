@@ -1,0 +1,17 @@
+# parklist
+
+> A Claude Code plugin: one Inbox shared by every Claude Code chat, shown in each chat's sidebar. Say "remind me", "park this" or "later" in any chat and the item lands there. Optional: Apple Reminders sync (macOS) and scheduled Claude runs that only the person can approve. MIT license.
+
+Install for every chat: `claude plugin marketplace add nitesht2/parklist` then `claude plugin install parklist@parklist --scope user`. Plugins load in new chats.
+
+## Docs
+
+- [README](https://github.com/nitesht2/parklist/blob/main/README.md): what it does, quick start, optional extras, FAQ, privacy
+- [Reference](https://github.com/nitesht2/parklist/blob/main/docs/REFERENCE.md): Inbox details, sync timing, scheduled runs, command line tool, keys, data files, options
+- [Tools for Claude](https://github.com/nitesht2/parklist/blob/main/docs/REFERENCE.md#for-claude): the mcp__parklist__* tools and what each does
+- [Agent guide](https://github.com/nitesht2/parklist/blob/main/CLAUDE.md): install commands, folder map, tests, conventions, security rules
+
+## Optional
+
+- [Command line tool](https://github.com/nitesht2/parklist/blob/main/bin/todo.py): scripts can add to the Inbox (`todo.py inbox add "title" due=2026-12-05`)
+- [npx installer](https://github.com/nitesht2/parklist/tree/main/npm): `npx parklist`
