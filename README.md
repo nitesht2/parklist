@@ -78,7 +78,6 @@ Just talk to Claude as usual. Try these in a new chat:
 ## Features
 
 * **One Inbox in every chat.** Items outlive the chat they were made in. Close or archive a chat and nothing is lost.
-* **Reminders for you, work for Claude.** Two kinds of items, shown differently.
 * **It knows where each item came from.** Open an item to see the chat's name, a short chat id and how that chat started. **Copy resume command** copies a `claude --resume` line; paste it in a terminal to reopen that exact chat, even after it was archived.
 * **Move work between chats.** Pull an Inbox item into the chat you are in, or let Claude park a chat's unfinished tasks into the Inbox.
 * **Due dates and overdue in red.** Write a real date (`2026-12-05` or `2026-12-05 14:30`) and the item turns red once it is late. A due like "Friday" stays as written.
@@ -88,7 +87,6 @@ Just talk to Claude as usual. Try these in a new chat:
 * **Claude does parked work at a time you approve** (optional). "Claude, do this Friday at 10" gets an **Approve run** button. Press it and Claude does the task at that time, then marks it done or tells you why not.
 * **Scripts can add items.** A small command line tool (`bin/todo.py`) lets scheduled scripts post to the Inbox, so a nightly job can leave "the build failed" waiting for you.
 * **A plan in every chat.** Each chat also has its own list that Claude keeps current: its tasks with checks to tick off, things waiting on you (with **OK** and **Discuss** buttons), things Claude is waiting for, and blockers in red. This part comes from [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar), which parklist is built on.
-* **Private.** Everything stays in plain files on your computer. No accounts, no servers.
 
 ## Turn on the extras (optional)
 
