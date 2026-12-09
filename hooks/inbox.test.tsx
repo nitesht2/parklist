@@ -470,10 +470,20 @@ test('a priority puts urgent Inbox items first, in the list, the pane and the mo
   await $.tool.call({ tool: 'mcp__parklist__inbox_update', updates: [{ id: 'I1', priority: '' }] })
   expect(w.inbox().items[0]).not.toHaveProperty('priority')
 
-  // The pane shows the high item first with the same mark Apple Reminders uses.
+  // The pane shows the high item first, its whole row red, with the marks Apple
+  // Reminders uses: !!! red for high, !! orange for medium, ! gray for low.
+  await $.tool.call({ tool: 'mcp__parklist__inbox_add', items: [{ title: 'Renew the domain', priority: 'medium' }] })
+  await $.tool.call({ tool: 'mcp__parklist__inbox_update', updates: [{ id: 'I2', priority: 'low' }] })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /[✉◇] I\d+ / }))?.text).toContain('I3 Pay rent')
-  const mark = await ui.find({ type: 'Text', text: /!!!/ })
-  expect([mark?.props.color, mark?.props.bold]).toEqual(['error', true])
+  const first = await ui.find({ type: 'Text', text: /[✉◇] I\d+ / })
+  expect([first?.text.includes('I3 Pay rent'), first?.props.color, first?.props.bold]).toEqual([true, 'error', true])
+  const high = await ui.find({ type: 'Text', text: /^ ?!!!$/ })
+  expect([high?.props.color, high?.props.bold]).toEqual(['error', true])
+  const medium = await ui.find({ type: 'Text', text: /^ ?!!$/ })
+  expect([medium?.props.color, medium?.props.dimColor]).toEqual(['warning', false])
+  const low = await ui.find({ type: 'Text', text: /^ ?!$/ })
+  expect([low?.props.color, low?.props.dimColor]).toEqual([undefined, true])
+  // A low or medium item keeps its row's normal color.
+  expect((await ui.find({ type: 'Text', text: /[✉◇] I2 Call the bank/ }))?.props.color).toBe('warning')
   await ui.unmount()
 })

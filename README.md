@@ -68,8 +68,8 @@ Just talk to Claude as usual. Try these in a new chat:
 **Reading the Inbox:**
 
 * ✉ (orange) is a reminder for you. ◇ (blue) is work Claude parked for itself.
-* **Red** means overdue.
-* `!!!`, `!!` and `!` mark high, medium and low priority. High items are listed first.
+* **Red** means act now: the item is overdue or high priority.
+* `!!!` (red), `!!` (orange) and `!` (gray) mark high, medium and low priority. High items are listed first.
 * Every item has a number (I1, I2, I3...). Type `#I3` in a message to point Claude at it.
 * Click an item to open it. Then:
   * **Done** marks it finished.

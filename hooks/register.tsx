@@ -407,8 +407,16 @@ export function optionKeys(i: Item | undefined): Map<string, string> {
 const objs = (v: unknown): Input[] =>
   Array.isArray(v) ? (v.filter(x => x && typeof x === 'object') as Input[]) : []
 
-/** The marks Apple Reminders uses, so the sidebar and the phone look alike. */
-const PRIORITY_MARK = { high: '!!!', medium: '!!', low: '!' } as const
+/**
+ * How each priority is drawn. The marks are the ones Apple Reminders uses, so the
+ * sidebar and the phone look alike. High is red (act now, like overdue), medium
+ * orange (soon), low gray (there, but quiet).
+ */
+const PRIORITY_STYLE = {
+  high: { mark: '!!!', color: 'error', bold: true, dim: false },
+  medium: { mark: '!!', color: 'warning', bold: false, dim: false },
+  low: { mark: '!', color: undefined, bold: false, dim: true },
+} as const
 
 let cfg = { autoSubmit: true, notify: true, staleMs: 30 * 60_000, dataDir: '~/.claude/todo', remindersList: '', laterRuns: false, dailySummary: true }
 let chain: Promise<unknown> = Promise.resolve()
@@ -1405,7 +1413,7 @@ export const register: Register = (on, options: PluginOptions) => {
       <Box key={`d:${i.id}`} flexDirection="column" paddingLeft={3} marginBottom={1}>
         {i.detail ? <Text wrap="wrap">{i.detail}</Text> : null}
         {i.due ? <Text color="warning" wrap="wrap">Due: {i.due}</Text> : null}
-        {i.priority ? <Text color={i.priority === 'high' ? 'error' : 'warning'} wrap="wrap">Priority: {i.priority}</Text> : null}
+        {i.priority ? <Text color={PRIORITY_STYLE[i.priority].color} dimColor={PRIORITY_STYLE[i.priority].dim} wrap="wrap">Priority: {i.priority}</Text> : null}
         {i.reminder?.id && !i.reminder.gone ? <Text dimColor wrap="wrap">In Apple Reminders ({cfg.remindersList || 'sync off'})</Text> : null}
         {i.reminder?.gone ? <Text dimColor wrap="wrap">Its reminder was deleted in Apple Reminders</Text> : null}
         {i.run ? <Text color={i.run.state === 'failed' || i.run.state === 'refused' ? 'error' : 'suggestion'} wrap="wrap">Scheduled run: {i.run.state}{i.run.at ? ` (${i.run.at})` : ''}</Text> : null}
@@ -1465,10 +1473,14 @@ export const register: Register = (on, options: PluginOptions) => {
       return (
         <Box key={`i:${i.id}`} flexDirection="column">
           <Button key={`row:${i.id}`} plain onPress={() => select(i.id)}>
-            <Text color={late ? 'error' : i.for === 'user' ? 'warning' : 'suggestion'} bold={picked}>
+            <Text color={late || i.priority === 'high' ? 'error' : i.for === 'user' ? 'warning' : 'suggestion'} bold={picked || i.priority === 'high'}>
               {picked ? '▾' : ' '}{i.for === 'user' ? '✉' : '◇'} {i.id} {i.title}
             </Text>
-            {i.priority ? <Text color={i.priority === 'high' ? 'error' : 'warning'} bold={i.priority === 'high'}> {PRIORITY_MARK[i.priority]}</Text> : ''}
+            {i.priority ? (
+              <Text color={PRIORITY_STYLE[i.priority].color} bold={PRIORITY_STYLE[i.priority].bold} dimColor={PRIORITY_STYLE[i.priority].dim}>
+                {' '}{PRIORITY_STYLE[i.priority].mark}
+              </Text>
+            ) : ''}
             {i.due ? <Text color={late ? 'error' : 'warning'}> · {late ? 'overdue ' : ''}{i.due}</Text> : ''}
             {i.run?.state === 'scheduled' || i.run?.state === 'running' ? <Text color="suggestion"> · ⏱ {i.run.state}</Text> : ''}
             {i.tag ? <Text color="suggestion"> #{i.tag}</Text> : ''}
