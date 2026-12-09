@@ -24,9 +24,9 @@ class FakeReminders:
     def states(self) -> dict[str, bool]:
         return {k: v["done"] for k, v in self.items.items()}
 
-    def create(self, title, body, due):
+    def create(self, title, body, due, priority=0):
         rid = f"x-apple-reminder://R{len(self.items) + 1}"
-        self.items[rid] = {"title": title, "body": body, "due": due, "done": False}
+        self.items[rid] = {"title": title, "body": body, "due": due, "priority": priority, "done": False}
         self.calls.append(f"create {title}")
         return rid
 
@@ -111,18 +111,36 @@ class Sync(unittest.TestCase):
         self.assertEqual((got["status"], got["reminder"]["gone"]), ("todo", True))
         self.assertEqual(pr.sync(self.path, fake)["created"], [])
 
+    def test_priority_reaches_reminders_on_its_own_scale(self) -> None:
+        self.write([item(1, "Pay rent", priority="high"), item(2, "Renew domain", priority="medium"),
+                    item(3, "Tidy notes", priority="low"), item(4, "Call mom")])
+        fake = FakeReminders()
+        pr.sync(self.path, fake)
+        got = {v["title"]: v["priority"] for v in fake.items.values()}
+        self.assertEqual(got, {"Pay rent": 1, "Renew domain": 5, "Tidy notes": 9, "Call mom": 0})
+
+    def test_osascript_gets_the_priority(self) -> None:
+        sent: list[dict] = []
+
+        def run(cmd, **_):
+            sent.append(json.loads(cmd[-1]))
+            return subprocess.CompletedProcess(cmd, 0, stdout='"x-apple-reminder://R1"', stderr="")
+
+        pr.OsascriptReminders("parklist", run=run).create("Pay rent", "", None, 1)
+        self.assertEqual((sent[0]["op"], sent[0]["priority"]), ("create", 1))
+
     def test_a_chat_write_during_the_slow_calls_is_kept(self) -> None:
         self.write([item(1, "Call mom")])
 
         class Slow(FakeReminders):
-            def create(inner, title, body, due):
+            def create(inner, title, body, due, priority=0):
                 # A chat adds I2 while Reminders is busy.
                 with open(self.path) as f:
                     ib = json.load(f)
                 ib["items"].append(item(2, "Added meanwhile"))
                 with open(self.path, "w") as f:
                     json.dump(ib, f)
-                return super().create(title, body, due)
+                return super().create(title, body, due, priority)
 
         pr.sync(self.path, Slow())
         got = self.items()

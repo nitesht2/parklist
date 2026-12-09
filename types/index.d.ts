@@ -91,6 +91,9 @@ export type Guidance = {
   sections: SectionDef[]
 }
 
+/** An Inbox item's priority, the same three levels Apple Reminders has. */
+export type Priority = 'high' | 'medium' | 'low'
+
 /** user: a reminder for the person; claude: work Claude should pick up later. */
 export type InboxFor = 'user' | 'claude'
 
@@ -117,6 +120,8 @@ export type InboxItem = {
   due?: string
   /** One short label to group items by (work, jobs): lowercase letters, digits and dashes. */
   tag?: string
+  /** How urgent it is; absent means no priority. High items are listed first. */
+  priority?: Priority
   refs?: Ref[]
   from: Origin
   /** Its Apple Reminders twin, when that sync is on; gone once it was deleted there. */

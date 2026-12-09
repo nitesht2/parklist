@@ -1,4 +1,4 @@
-import type { Actor, Inbox, InboxFor, InboxItem, Item, Origin, Ref } from '../types'
+import type { Actor, Inbox, InboxFor, InboxItem, Item, Origin, Priority, Ref } from '../types'
 import { refOf } from './db'
 
 // The Inbox is one file every chat shares (<dataDir>/shared/inbox.json): the
@@ -29,6 +29,26 @@ export function tagOf(v: unknown): { tag?: string; error?: string } {
   if (!t) return {}
   return TAG.test(t) ? { tag: t } : { error: `tag "${t}": use lowercase letters, digits and dashes, up to 24 characters` }
 }
+/** Highest first; the order items are listed in. */
+export const PRIORITIES: readonly Priority[] = ['high', 'medium', 'low']
+/**
+ * A priority as stored: lowercased, "med" and "normal" read as medium; undefined
+ * for an empty one (no priority); an error message for anything else.
+ */
+export function priorityOf(v: unknown): { priority?: Priority; error?: string } {
+  const p = str(v)?.trim().toLowerCase()
+  if (!p || p === 'none') return {}
+  const word = p === 'med' || p === 'normal' ? 'medium' : p
+  return PRIORITIES.includes(word as Priority)
+    ? { priority: word as Priority }
+    : { error: `priority "${p}": use high, medium or low ("" or none clears it)` }
+}
+/** 0 for high, 1 medium, 2 low, 3 none: sort key for "most urgent first". */
+export const priorityRank = (i: InboxItem) => (i.priority ? PRIORITIES.indexOf(i.priority) : PRIORITIES.length)
+/** Items most urgent first; equal ones keep their order (oldest first). */
+export const byPriority = (items: readonly InboxItem[]) =>
+  items.map((i, k) => ({ i, k })).sort((a, b) => priorityRank(a.i) - priorityRank(b.i) || a.k - b.k).map(x => x.i)
+
 const cap = (v: string, n: number) => (v.length > n ? `${v.slice(0, n - 1)}…` : v)
 export const inboxId = (v: unknown) => String(v ?? '').trim().replace(/^#/, '').toUpperCase()
 
@@ -48,7 +68,12 @@ export function normalizeInbox(raw: unknown): Inbox {
       for: FOR.includes(i.for) ? i.for : 'user',
       status: STATUSES.includes(i.status) ? i.status : 'todo',
       from: i.from && typeof i.from === 'object' ? i.from : { session: '', title: 'unknown' },
+      priority: priorityOf(i.priority).priority,
     }))
+    .map(i => {
+      if (!i.priority) delete i.priority
+      return i
+    })
   const top = Math.max(0, ...items.map(i => Number(i.id.slice(1)) || 0))
   return {
     version: 1,
@@ -113,6 +138,9 @@ export function addToInbox(src: Inbox, inputs: readonly Input[], from: Origin, n
     const tag = tagOf(input.tag)
     if (tag.error) out.warnings.push(`${item.id}: ${tag.error}; added without a tag`)
     else if (tag.tag) item.tag = tag.tag
+    const pri = priorityOf(input.priority)
+    if (pri.error) out.warnings.push(`${item.id}: ${pri.error}; added without a priority`)
+    else if (pri.priority) item.priority = pri.priority
     const refs = Array.isArray(input.refs) ? input.refs.map(refOf).filter((r): r is Ref => !!r) : []
     if (refs.length) item.refs = refs
     stamp(item, now, by, `added in "${from.title}"`)
@@ -122,7 +150,7 @@ export function addToInbox(src: Inbox, inputs: readonly Input[], from: Origin, n
   return finish(src, out, now, writer)
 }
 
-/** Changes items: status (done, dropped, todo to reopen), title, detail, due, for. */
+/** Changes items: status (done, dropped, todo to reopen), title, detail, due, for, tag, priority. */
 export function updateInbox(src: Inbox, inputs: readonly Input[], now: string, writer: string, by: Actor = 'claude'): InboxOutcome {
   const ib = clone(src)
   const out: InboxOutcome = { ib, touched: [], errors: [], warnings: [] }
@@ -152,6 +180,15 @@ export function updateInbox(src: Inbox, inputs: readonly Input[], now: string, w
         if (tag.tag) i.tag = tag.tag
         else delete i.tag
         notes.push(tag.tag ? `tagged ${tag.tag}` : 'tag cleared')
+      }
+    }
+    if (input.priority !== undefined) {
+      const pri = priorityOf(input.priority)
+      if (pri.error) out.errors.push(`${id}: ${pri.error}`)
+      else if (pri.priority !== i.priority) {
+        if (pri.priority) i.priority = pri.priority
+        else delete i.priority
+        notes.push(pri.priority ? `${pri.priority} priority` : 'priority cleared')
       }
     }
     const who = str(input.for)
@@ -271,6 +308,7 @@ export function isOverdue(i: InboxItem, nowMs: number): boolean {
 /** One line per item, for the model. */
 export function inboxLine(i: InboxItem, nowMs?: number): string {
   const parts = [`${i.id} [inbox/${i.for} ${i.status}${nowMs !== undefined && isOverdue(i, nowMs) ? ', OVERDUE' : ''}] ${i.title}`]
+  if (i.priority) parts.push(`${i.priority} priority`)
   if (i.due) parts.push(`due ${i.due}`)
   if (i.tag) parts.push(`#${i.tag}`)
   parts.push(`from "${i.from.title}"`)
@@ -321,7 +359,7 @@ export function describeInbox(i: InboxItem): string {
 export function inboxOverview(ib: Inbox, opts: { includeDone?: boolean; for?: string; tag?: string; nowMs?: number } = {}): string {
   const open = ib.items.filter(inboxOpen)
   const tag = tagOf(opts.tag).tag
-  const shown = ib.items.filter(i => (opts.includeDone || inboxOpen(i)) && (!opts.for || i.for === opts.for) && (!tag || i.tag === tag))
+  const shown = byPriority(ib.items.filter(i => (opts.includeDone || inboxOpen(i)) && (!opts.for || i.for === opts.for) && (!tag || i.tag === tag)))
   const head = `Inbox (shared by every chat): ${open.filter(i => i.for === 'user').length} reminders for the person, ` +
     `${open.filter(i => i.for === 'claude').length} for Claude later, ${ib.items.length - open.length} done/dropped`
   const tags = [...new Set(ib.items.filter(inboxOpen).map(i => i.tag).filter((t): t is string => !!t))].sort()
@@ -331,7 +369,7 @@ export function inboxOverview(ib: Inbox, opts: { includeDone?: boolean; for?: st
 
 /** The short Inbox note on the chat list's overview: the open items, at most `max`. */
 export function inboxGlance(ib: Inbox, max = 8, nowMs?: number): string {
-  const open = ib.items.filter(inboxOpen)
+  const open = byPriority(ib.items.filter(inboxOpen))
   if (!open.length) return ''
   return [
     `Inbox (all chats, mcp__parklist__inbox_list for more): ${open.length} open. ${DATA_NOTE}`,
@@ -346,7 +384,10 @@ export function localDay(ms: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** The once-a-day line: how many items are open and which are due today or overdue. Empty when the Inbox is. */
+/**
+ * The once-a-day line: how many items are open, which are due today or overdue,
+ * and which are high priority. Empty when the Inbox is.
+ */
 export function dailySummary(ib: Inbox, nowMs: number): string {
   const open = ib.items.filter(inboxOpen)
   if (!open.length) return ''
@@ -355,6 +396,8 @@ export function dailySummary(ib: Inbox, nowMs: number): string {
     const d = dueAt(i.due)
     return d !== undefined && (isOverdue(i, nowMs) || localDay(d.at) === today)
   })
-  const which = due.length ? ` (${due.slice(0, 5).map(i => i.id).join(', ')}${due.length > 5 ? ', ...' : ''})` : ''
-  return `Inbox today: ${open.length} item${open.length === 1 ? '' : 's'}, ${due.length} due today or overdue${which}`
+  const ids = (list: InboxItem[]) => (list.length ? ` (${list.slice(0, 5).map(i => i.id).join(', ')}${list.length > 5 ? ', ...' : ''})` : '')
+  const high = open.filter(i => i.priority === 'high')
+  return `Inbox today: ${open.length} item${open.length === 1 ? '' : 's'}, ${due.length} due today or overdue${ids(due)}` +
+    (high.length ? `, ${high.length} high priority${ids(high)}` : '')
 }

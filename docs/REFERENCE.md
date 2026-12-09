@@ -11,6 +11,7 @@ The full detail behind the [README](../README.md): how the shared Inbox works, t
 * **Move items in and out.** Open an Inbox item in the sidebar and press **Move here** (`m`) to make it a task in the current chat, **Done** (`x`) when it is finished, or **Drop**. Claude can also park items from a chat's list into the Inbox, and take them back.
 * **Scripts can post to it.** `bin/todo.py inbox add "Call the bank" due=Friday` works from a shell, cron job or scheduled task (see Data).
 * **Tags.** An item can have one tag (`work`, `jobs`): lowercase letters, digits and dashes, up to 24 characters. Claude tags an item when it clearly belongs to a project and reuses tags the Inbox already has. The sidebar shows it as `#work`, `inbox_list` takes `tag` to show only those, and the command line takes `tag=` on `inbox add` and `--tag` on `inbox list`.
+* **Priority.** An item can be `high`, `medium` or `low`, or have none (the default). Claude sets one only when you say how urgent something is. High items come first everywhere: in the sidebar, in `inbox_list` and in the overview Claude reads, each level keeping its oldest-first order. The sidebar marks them `!!!`, `!!` and `!`, the same marks Apple Reminders uses: a high item's whole row is red (like an overdue one) with a bold red `!!!`, medium gets an orange `!!` and low a gray `!`, and both keep their row's normal color, and with the Reminders sync on a new reminder gets the same priority (a priority changed later is not sent again). `inbox_add` and `inbox_update` take `priority` (`""` clears it); the command line takes `priority=` on `inbox add`, and `inbox list` shows high items first.
 * **Overdue items are red.** A due written as a date (`2026-12-05`) is overdue once that day is over, one with a time (`2026-12-05 14:30`) once the time has passed. The sidebar row turns red and says "overdue", the header counts them, and Claude sees `OVERDUE` in its Inbox lists. Dues in words ("Friday") are never marked.
 * Type `#I3` in a prompt to hand Claude that Inbox item's detail.
 
@@ -96,7 +97,7 @@ The shared guidance is in `<data folder>/shared/guidance.json`, and the Inbox in
 
 The data is one file per chat: `$CLAUDE_TODO_DIR/<session-id>.json`. Without that variable it goes in the `dataDir` option, which defaults to `~/.claude/todo`. `/parklist path` prints this chat's file.
 
-Scripts and background jobs can update the file with `bin/todo.py`. It does `list`, `get`, `set T9 status=done note=...`, `add external "title" who=...` and `add user "title" options=A,B body=...`, and `--wake` starts a Claude turn. `inbox`, `inbox add "title" due=Friday for=claude detail=... tag=home`, `inbox done I3`, `inbox drop I3` and `inbox reopen I3` work on the shared Inbox under a file lock (`--from NAME` says where an added item came from). `reminders sync --list NAME` runs one round of the Apple Reminders sync. `later list`, `later approve I7` and `later cancel I7` manage scheduled runs. The pane re-reads the file within 3 seconds, and Claude is told what changed.
+Scripts and background jobs can update the file with `bin/todo.py`. It does `list`, `get`, `set T9 status=done note=...`, `add external "title" who=...` and `add user "title" options=A,B body=...`, and `--wake` starts a Claude turn. `inbox`, `inbox add "title" due=Friday for=claude detail=... tag=home priority=high`, `inbox done I3`, `inbox drop I3` and `inbox reopen I3` work on the shared Inbox under a file lock (`--from NAME` says where an added item came from). `reminders sync --list NAME` runs one round of the Apple Reminders sync. `later list`, `later approve I7` and `later cancel I7` manage scheduled runs. The pane re-reads the file within 3 seconds, and Claude is told what changed.
 
 ## Options
 
@@ -108,7 +109,7 @@ These are set in the plugin's config:
 * `staleMinutes` (default 30).
 * `remindersList` (default empty, off): the Apple Reminders list Inbox reminders are copied into (macOS).
 * `laterRuns` (default off): scheduled Claude runs for Inbox items parked for Claude.
-* `dailySummary` (default on): once a day, the first chat opened shows "Inbox today: N items, M due today or overdue" and tells Claude the same once, with your first message. The day is claimed in `<data folder>/shared/daily.json`, so other chats that day stay quiet.
+* `dailySummary` (default on): once a day, the first chat opened shows "Inbox today: N items, M due today or overdue" (plus ", K high priority" when there are any) and tells Claude the same once, with your first message. The day is claimed in `<data folder>/shared/daily.json`, so other chats that day stay quiet.
 
 ## Develop
 

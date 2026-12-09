@@ -431,3 +431,59 @@ test('a tag groups Inbox items and filters the list', async ($, on) => {
   expect((await ui.find({ type: 'Text', text: /#work/ }))?.text).toContain('#work')
   await ui.unmount()
 })
+
+test('a priority puts urgent Inbox items first, in the list, the pane and the morning summary', async ($, on) => {
+  // The store: high, medium or low; a few spellings are accepted, anything else is refused.
+  const a = addToInbox(emptyInbox(), [
+    { title: 'Tidy notes', priority: 'low' },
+    { title: 'Call the bank' },
+    { title: 'Pay rent', priority: 'HIGH' },
+    { title: 'Renew the domain', priority: 'med' },
+    { title: 'Odd', priority: 'urgent' },
+  ], HERE, NOW, 'w')
+  expect(a.ib.items.map(i => i.priority ?? null)).toEqual(['low', null, 'high', 'medium', null])
+  expect(a.warnings).toEqual(['I5: priority "urgent": use high, medium or low ("" or none clears it); added without a priority'])
+  const u = updateInbox(a.ib, [{ id: 'I1', priority: '' }, { id: 'I2', priority: 'high' }, { id: 'I3', priority: 'soon' }], NOW, 'w')
+  expect(u.ib.items.map(i => i.priority ?? null)).toEqual([null, 'high', 'high', 'medium', null])
+  expect(u.errors[0]).toContain('I3: priority "soon"')
+  expect(u.ib.items[1]!.log?.at(-1)?.text).toBe('high priority')
+  expect(normalizeInbox({ items: [{ id: 'I1', title: 'x', priority: 'weird' }] }).items[0]).not.toHaveProperty('priority')
+
+  // The morning summary names the high ones.
+  expect(dailySummary(a.ib, Date.parse(NOW))).toBe('Inbox today: 5 items, 0 due today or overdue, 1 high priority (I3)')
+
+  // Claude is told when to set it, and the tools list high items first.
+  const w = world(on)
+  on('prompt.compose', () => ({ sections: [] }))
+  await $.session.start(start)
+  expect(await protocol($)).toContain('Give an item a priority (high, medium or low) only when the person says how urgent it is')
+  await $.tool.call({
+    tool: 'mcp__parklist__inbox_add',
+    items: [{ title: 'Tidy notes', priority: 'low' }, { title: 'Call the bank' }, { title: 'Pay rent', priority: 'high' }],
+  })
+  expect(w.inbox().items.map((i: { priority?: string }) => i.priority ?? null)).toEqual(['low', null, 'high'])
+  const listed = text(await $.tool.call({ tool: 'mcp__parklist__inbox_list' }))
+  expect(listed.indexOf('I3 [inbox/user todo] Pay rent — high priority')).toBeGreaterThan(-1)
+  expect(listed.indexOf('Pay rent')).toBeLessThan(listed.indexOf('Tidy notes'))
+  expect(listed.indexOf('Tidy notes')).toBeLessThan(listed.indexOf('Call the bank'))
+
+  await $.tool.call({ tool: 'mcp__parklist__inbox_update', updates: [{ id: 'I1', priority: '' }] })
+  expect(w.inbox().items[0]).not.toHaveProperty('priority')
+
+  // The pane shows the high item first, its whole row red, with the marks Apple
+  // Reminders uses: !!! red for high, !! orange for medium, ! gray for low.
+  await $.tool.call({ tool: 'mcp__parklist__inbox_add', items: [{ title: 'Renew the domain', priority: 'medium' }] })
+  await $.tool.call({ tool: 'mcp__parklist__inbox_update', updates: [{ id: 'I2', priority: 'low' }] })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const first = await ui.find({ type: 'Text', text: /[✉◇] I\d+ / })
+  expect([first?.text.includes('I3 Pay rent'), first?.props.color, first?.props.bold]).toEqual([true, 'error', true])
+  const high = await ui.find({ type: 'Text', text: /^ ?!!!$/ })
+  expect([high?.props.color, high?.props.bold]).toEqual(['error', true])
+  const medium = await ui.find({ type: 'Text', text: /^ ?!!$/ })
+  expect([medium?.props.color, medium?.props.dimColor]).toEqual(['warning', false])
+  const low = await ui.find({ type: 'Text', text: /^ ?!$/ })
+  expect([low?.props.color, low?.props.dimColor]).toEqual([undefined, true])
+  // A low or medium item keeps its row's normal color.
+  expect((await ui.find({ type: 'Text', text: /[✉◇] I2 Call the bank/ }))?.props.color).toBe('warning')
+  await ui.unmount()
+})
