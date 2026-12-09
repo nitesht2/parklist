@@ -55,6 +55,19 @@ class InboxCli(unittest.TestCase):
         self.assertNotIn("carousel", out)
         self.assertIn("tag:", self.run_cli("inbox", "add", "x", "tag=two words", ok=False).stderr)
 
+    def test_priority_is_stored_and_listed_first(self) -> None:
+        self.run_cli("inbox", "add", "Tidy notes", "priority=low")
+        self.run_cli("inbox", "add", "Call the bank")
+        self.run_cli("inbox", "add", "Pay rent", "priority=HIGH")
+        self.run_cli("inbox", "add", "Renew domain", "priority=med")
+        self.assertEqual([i.get("priority") for i in self.inbox()["items"]], ["low", None, "high", "medium"])
+        lines = self.run_cli("inbox").stdout.splitlines()[1:]
+        self.assertEqual([l.split()[0] for l in lines], ["I3", "I4", "I1", "I2"])
+        self.assertIn("— high priority", lines[0])
+        r = self.run_cli("inbox", "add", "Bad", "priority=urgent", ok=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("priority must be high, medium or low", r.stderr)
+
     def test_bad_input_is_refused(self) -> None:
         self.assertIn("no inbox item I9", self.run_cli("inbox", "done", "I9", ok=False).stderr)
         self.assertIn("for must be user", self.run_cli("inbox", "add", "x", "for=bob", ok=False).stderr)

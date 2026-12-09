@@ -61,6 +61,7 @@ Just talk to Claude as usual. Try these in a new chat:
 | "What's in my Inbox?" | Claude lists everything open, in any chat. |
 | "Move #I3 into this chat and let's do it." | Item I3 becomes a task here, with its notes, and Claude starts on it. |
 | "What's in my Inbox for work?" | Only items tagged `#work`. |
+| "Remind me to pay rent, high priority." | It goes to the top of the Inbox, marked `!!!`. |
 
 **Where to look.** The sidebar sits next to the chat. Its **Inbox (all chats)** section is the shared list. Type `/parklist` to show or hide the sidebar (`/todo` works too).
 
@@ -68,6 +69,7 @@ Just talk to Claude as usual. Try these in a new chat:
 
 * ✉ (orange) is a reminder for you. ◇ (blue) is work Claude parked for itself.
 * **Red** means overdue.
+* `!!!`, `!!` and `!` mark high, medium and low priority. High items are listed first.
 * Every item has a number (I1, I2, I3...). Type `#I3` in a message to point Claude at it.
 * Click an item to open it. Then:
   * **Done** marks it finished.
@@ -82,8 +84,9 @@ Just talk to Claude as usual. Try these in a new chat:
 * **Move work between chats.** Pull an Inbox item into the chat you are in, or let Claude park a chat's unfinished tasks into the Inbox.
 * **Due dates and overdue in red.** Write a real date (`2026-12-05` or `2026-12-05 14:30`) and the item turns red once it is late. A due like "Friday" stays as written.
 * **Tags.** Group items with a tag such as `#work` or `#jobs`.
-* **Morning summary.** The first chat you open each day shows one line: how many items are open and which are due today or overdue.
-* **On your iPhone** (optional, macOS). Reminders are copied to Apple Reminders with their due dates, so they reach your iPhone, Watch and iPad. Tick one off on your phone and it is done in every chat about 20 seconds later, and the other way round.
+* **Priority.** Say "high priority" (or medium, or low) and the item is marked and moves up the list. Claude sees high items first too.
+* **Morning summary.** The first chat you open each day shows one line: how many items are open, which are due today or overdue, and which are high priority.
+* **On your iPhone** (optional, macOS). Reminders are copied to Apple Reminders with their due dates and priority, so they reach your iPhone, Watch and iPad. Tick one off on your phone and it is done in every chat about 20 seconds later, and the other way round.
 * **Claude does parked work at a time you approve** (optional). "Claude, do this Friday at 10" gets an **Approve run** button. Press it and Claude does the task at that time, then marks it done or tells you why not.
 * **Scripts can add items.** A small command line tool (`bin/todo.py`) lets scheduled scripts post to the Inbox, so a nightly job can leave "the build failed" waiting for you.
 * **A plan in every chat.** Each chat also has its own list that Claude keeps current: its tasks with checks to tick off, things waiting on you (with **OK** and **Discuss** buttons), things Claude is waiting for, and blockers in red. This part comes from [claude-todo-sidebar](https://github.com/aainscow/claude-todo-sidebar), which parklist is built on.

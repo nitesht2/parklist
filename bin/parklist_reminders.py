@@ -18,6 +18,8 @@ import tempfile
 import time
 from typing import Callable, Protocol
 
+# Apple Reminders' own scale: 0 none, 1 high, 5 medium, 9 low (what its "!!!", "!!" and "!" show).
+REMINDERS_PRIORITY = {"high": 1, "medium": 5, "low": 9}
 ISO_DAY = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?$")
 DEFAULT_HOUR = 9
 
@@ -25,7 +27,7 @@ DEFAULT_HOUR = 9
 class Backend(Protocol):
     def ensure_list(self) -> None: ...
     def states(self) -> dict[str, bool]: ...
-    def create(self, title: str, body: str, due: datetime.datetime | None) -> str: ...
+    def create(self, title: str, body: str, due: datetime.datetime | None, priority: int = 0) -> str: ...
     def complete(self, rid: str) -> None: ...
 
 
@@ -74,6 +76,7 @@ function run(argv) {
   }
   if (a.op === 'create') {
     const props = { name: a.title, body: a.body }
+    if (a.priority) props.priority = a.priority
     if (a.due) {
       const d = new Date(a.due[0], a.due[1] - 1, a.due[2], a.due[3], a.due[4])
       props.dueDate = d
@@ -117,9 +120,9 @@ class OsascriptReminders:
     def states(self) -> dict[str, bool]:
         return dict(self._call("states") or {})
 
-    def create(self, title: str, body: str, due: datetime.datetime | None) -> str:
+    def create(self, title: str, body: str, due: datetime.datetime | None, priority: int = 0) -> str:
         parts = [due.year, due.month, due.day, due.hour, due.minute] if due else None
-        return str(self._call("create", title=title, body=body, due=parts))
+        return str(self._call("create", title=title, body=body, due=parts, priority=priority))
 
     def complete(self, rid: str) -> None:
         self._call("complete", id=rid)
@@ -183,7 +186,7 @@ def sync(inbox_path: str, backend: Backend, stamp: str | None = None) -> dict[st
             finished.setdefault(i["id"], "")  # the reminder was deleted: unlink it, keep the item
             report["gone"].append(i["id"])
         elif not rid and is_open and i.get("for", "user") == "user" and not (i.get("reminder") or {}).get("gone"):
-            links[i["id"]] = backend.create(i["title"], body_of(i), parse_due(i.get("due")))
+            links[i["id"]] = backend.create(i["title"], body_of(i), parse_due(i.get("due")), REMINDERS_PRIORITY.get(i.get("priority") or "", 0))
             report["created"].append(i["id"])
 
     if not links and not finished:

@@ -143,14 +143,24 @@ def load_inbox():
     return load(path)
 
 
+PRIORITIES = ("high", "medium", "low")
+
+
+def priority_rank(i: dict) -> int:
+    """0 for high, 1 medium, 2 low, 3 none: the order the Inbox is listed in."""
+    p = i.get("priority")
+    return PRIORITIES.index(p) if p in PRIORITIES else len(PRIORITIES)
+
+
 def inbox_line(i):
-    due = f" — due {i['due']}" if i.get("due") else ""
+    due = f" — {i['priority']} priority" if i.get("priority") in PRIORITIES else ""
+    due += f" — due {i['due']}" if i.get("due") else ""
     due += f" #{i['tag']}" if i.get("tag") else ""
     src = (i.get("from") or {}).get("title", "?")
     return f"{i['id']:>4} {i.get('for', 'user'):<6} {i['status']:<7} {i['title']}{due} — from \"{src}\""
 
 
-INBOX_FIELDS = {"for", "due", "detail", "tag"}
+INBOX_FIELDS = {"for", "due", "detail", "tag", "priority"}
 INBOX_STATUS = {"done": "done", "drop": "dropped", "reopen": "todo"}
 DONE_KEEP = 50
 
@@ -160,7 +170,7 @@ def inbox(args):
     if args.action == "list":
         ib = load_inbox()
         items = ib.get("items", [])
-        shown = [i for i in items if (args.all or i.get("status") == "todo") and (not args.tag or i.get("tag") == args.tag.lstrip("#").lower())]
+        shown = sorted((i for i in items if (args.all or i.get("status") == "todo") and (not args.tag or i.get("tag") == args.tag.lstrip("#").lower())), key=priority_rank)
         print(f"Inbox ({len([i for i in items if i.get('status') == 'todo'])} open)  [{inbox_path()}]")
         for i in shown:
             print(inbox_line(i))
@@ -186,6 +196,10 @@ def inbox(args):
                 pairs["tag"] = pairs["tag"].lstrip("#").lower()
                 if pairs["tag"] and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,23}", pairs["tag"]):
                     sys.exit("tag: lowercase letters, digits and dashes, up to 24 characters")
+            if "priority" in pairs:
+                pairs["priority"] = {"med": "medium", "normal": "medium", "none": ""}.get(pairs["priority"].lower(), pairs["priority"].lower())
+                if pairs["priority"] and pairs["priority"] not in PRIORITIES:
+                    sys.exit("priority must be high, medium or low")
             who = pairs.pop("for", "user")
             if who not in ("user", "claude"):
                 sys.exit("for must be user (a reminder for you) or claude (work for Claude later)")
@@ -327,7 +341,7 @@ def main():
     st.add_argument("--wake", action="store_true")
     ib = sub.add_parser("inbox", help="the Inbox every chat shares")
     ib.add_argument("action", nargs="?", default="list", choices=["list", "add", "done", "drop", "reopen"])
-    ib.add_argument("rest", nargs="*", help='add: "title" [due=...] [for=user|claude] [detail=...]; done/drop/reopen: I3')
+    ib.add_argument("rest", nargs="*", help='add: "title" [due=...] [for=user|claude] [detail=...] [tag=...] [priority=high|medium|low]; done/drop/reopen: I3')
     ib.add_argument("--all", action="store_true", help="list: include finished items")
     ib.add_argument("--tag", help="list: only items with this tag")
     ib.add_argument("--from", dest="source", default="todo.py", help="add: where the item came from (default todo.py)")

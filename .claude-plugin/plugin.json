@@ -1,6 +1,6 @@
 {
   "name": "parklist",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "A to-do sidebar the agent keeps per chat, plus one Inbox shared by every chat: park reminders and later work in one chat, see them in all of them. Fork of claude-todo-sidebar.",
   "author": {
     "name": "nitesht2",
