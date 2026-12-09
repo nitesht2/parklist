@@ -4,6 +4,8 @@
 
 **One Inbox across every Claude Code chat.**
 
+[Website, demo and Android-sync updates: quadstar.ai/parklist](https://quadstar.ai/parklist/)
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)
 ![macOS extras](https://img.shields.io/badge/Reminders%20sync-macOS-lightgrey)
