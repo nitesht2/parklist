@@ -520,10 +520,11 @@ async function shared($: EngineInterface) {
   return (await loadGuide($)).sections
 }
 
-// The Inbox, one file every chat shares. The engine's file API has no lock, so
-// a write checks the file did not change since it was read, writes, reads it
-// back, and redoes the change on the newer file when another chat's write won.
-// bin/todo.py takes a flock for scripts writing it from a shell.
+// The Inbox, one file every chat shares. The engine's file API has no lock, so a
+// save goes through `todo.py inbox swap`, which holds the flock every script
+// takes and writes only if the file still holds what this chat read. Without
+// python3 or fcntl (Windows) the plugin writes the file itself: it then catches
+// most clashes, not all.
 let inboxMtime = -1
 let inboxWrites = 0
 
@@ -531,11 +532,12 @@ async function inboxPath($: EngineInterface): Promise<string> {
   return `${await dataDir($)}/shared/inbox.json`
 }
 
-async function readInbox($: EngineInterface): Promise<{ ib: Inbox; mtime: number }> {
+async function readInbox($: EngineInterface): Promise<{ ib: Inbox; mtime: number; text: string | null }> {
   const path = await inboxPath($)
   const st = await $.fs.stat(path).catch(() => undefined)
-  if (!st) return { ib: emptyInbox(), mtime: 0 }
-  return { ib: normalizeInbox(JSON.parse(await $.fs.read(path))), mtime: st.mtimeMs }
+  if (!st) return { ib: emptyInbox(), mtime: 0, text: null }
+  const text = await $.fs.read(path)
+  return { ib: normalizeInbox(JSON.parse(text)), mtime: st.mtimeMs, text }
 }
 
 // Read again whenever another chat or a script changed it.
@@ -557,26 +559,51 @@ async function loadInbox($: EngineInterface): Promise<Inbox> {
 const sameItem = (a: Inbox, b: Inbox, id: string) =>
   JSON.stringify(a.items.find(i => i.id === id) ?? null) === JSON.stringify(b.items.find(i => i.id === id) ?? null)
 
+// Saves `text` over the Inbox as it was read. 'changed': another chat saved in
+// between, nothing was written. 'locked': saved under the lock. 'unlocked': no
+// lock to be had, saved after a last look at the file's time.
+async function saveInbox(
+  $: EngineInterface,
+  was: { text: string | null; mtime: number },
+  text: string,
+): Promise<'locked' | 'unlocked' | 'changed'> {
+  const run = await $.process
+    .run(['python3', `${$.plugin.root}/bin/todo.py`, 'inbox', 'swap'], {
+      stdin: JSON.stringify({ was: was.text, now: text }),
+      env: { CLAUDE_TODO_DIR: await dataDir($) },
+      timeoutMs: 30_000,
+    })
+    .catch(() => undefined)
+  if (run?.exitCode === 0) return 'locked'
+  if (run?.exitCode === 3) return 'changed'
+  const path = await inboxPath($)
+  const st = await $.fs.stat(path).catch(() => undefined)
+  if ((st?.mtimeMs ?? 0) !== was.mtime) return 'changed'
+  await $.fs.write(path, text)
+  return 'unlocked'
+}
+
 async function commitInbox<T extends InboxOutcome>(
   $: EngineInterface,
   change: (ib: Inbox, now: string, writer: string) => T,
 ): Promise<T> {
   return serial(async () => {
-    const path = await inboxPath($)
     const writer = `${await $.session.id()}:${++inboxWrites}`
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < 20; attempt++) {
       const cur = await readInbox($).catch(() => undefined)
       if (!cur) continue
       const r = change(cur.ib, await iso($), writer)
       if (!r.touched.length) return r
-      const st = await $.fs.stat(path).catch(() => undefined)
-      if ((st?.mtimeMs ?? 0) !== cur.mtime) continue
-      await $.fs.write(path, JSON.stringify(r.ib, null, 1) + '\n')
+      const saved = await saveInbox($, cur, JSON.stringify(r.ib, null, 1) + '\n')
+      if (saved === 'changed') continue
       const back = await readInbox($).catch(() => undefined)
-      // Landed: ours is the last write, or a later writer kept every item we changed.
-      if (!back || (back.ib.writer !== writer && !r.touched.every(id => sameItem(back.ib, r.ib, id)))) continue
-      inboxMtime = back.mtime
-      await update($, inbox, () => back.ib)
+      // A locked save has landed: a later change is someone's own, and redoing ours
+      // would add the item twice. Unlocked: ours is the last write, or a later
+      // writer kept every item we changed.
+      const lost = !back || (back.ib.writer !== writer && !r.touched.every(id => sameItem(back.ib, r.ib, id)))
+      if (saved === 'unlocked' && lost) continue
+      inboxMtime = back?.mtime ?? -1
+      await update($, inbox, () => back?.ib ?? r.ib)
       queueReminders($)
       return r
     }

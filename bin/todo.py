@@ -165,6 +165,27 @@ INBOX_STATUS = {"done": "done", "drop": "dropped", "reopen": "todo"}
 DONE_KEEP = 50
 
 
+def swap_inbox() -> None:
+    """The plugin's save. Reads {"was", "now"} from stdin and writes "now" only if the
+    Inbox still holds "was" (null: no file yet). Exits 3 when someone saved in between."""
+    sent = json.loads(sys.stdin.buffer.read())
+    path = inbox_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            with open(path, encoding="utf-8", newline="") as f:
+                was = f.read()
+        except FileNotFoundError:
+            was = None
+        if was != sent["was"]:
+            sys.exit(3)
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".inbox-")
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(sent["now"])
+        os.replace(tmp, path)
+
+
 def inbox(args):
     """List, add to or close items of the Inbox every chat shares, under a flock."""
     if args.action == "list":
@@ -174,6 +195,9 @@ def inbox(args):
         print(f"Inbox ({len([i for i in items if i.get('status') == 'todo'])} open)  [{inbox_path()}]")
         for i in shown:
             print(inbox_line(i))
+        return
+    if args.action == "swap":
+        swap_inbox()
         return
     if not args.rest:
         sys.exit("inbox add needs a title; done, drop and reopen need an id (I3)")
@@ -340,7 +364,7 @@ def main():
     st.add_argument("pairs", nargs="+")
     st.add_argument("--wake", action="store_true")
     ib = sub.add_parser("inbox", help="the Inbox every chat shares")
-    ib.add_argument("action", nargs="?", default="list", choices=["list", "add", "done", "drop", "reopen"])
+    ib.add_argument("action", nargs="?", default="list", choices=["list", "add", "done", "drop", "reopen", "swap"])
     ib.add_argument("rest", nargs="*", help='add: "title" [due=...] [for=user|claude] [detail=...] [tag=...] [priority=high|medium|low]; done/drop/reopen: I3')
     ib.add_argument("--all", action="store_true", help="list: include finished items")
     ib.add_argument("--tag", help="list: only items with this tag")
