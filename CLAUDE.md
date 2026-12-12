@@ -59,7 +59,7 @@ All three must pass. Type-check with TypeScript 5.4 or newer against the engine'
 * **Hooks module rules (enforced by the engine):** no DOM or Node APIs, reach everything through `$`; a function that receives `$` must be declared at the top level of the file (not a closure inside `register`); one hook per event and matcher in a test world; JSX uses the elements from `$.ui.resolve(e)`.
 * Keep store logic pure in `hooks/*.ts` and test it there; `register.tsx` does the reading and writing.
 * Python: standard library only, type hints on public functions, `fcntl` locks around every write to shared files, atomic replace on save.
-* Writes to `shared/inbox.json` from the plugin go through `commitInbox` (check, write, read back, retry); never write the file another way.
+* Writes to `shared/inbox.json` from the plugin go through `commitInbox` (read, change, locked save through `todo.py inbox swap`, retry); never write the file another way.
 * Docs and README: plain words, no em dashes, no personal data (names, emails, home paths, session ids, tokens).
 * Commits: conventional commits (`feat:`, `fix:`, `docs:`, `chore:`). Bump `version` in `.claude-plugin/plugin.json` for any change users should receive.
 

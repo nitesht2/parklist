@@ -23,7 +23,7 @@ const NOW = '2026-12-01T10:00:00.000Z'
 const HERE = { session: 'S1', title: 'proj', cwd: '/work/proj' }
 
 // A file system in memory and quiet ui calls, as in todo.test.tsx.
-function world(on: On, afterWrite?: (path: string) => void) {
+function world(on: On, afterWrite?: (path: string) => void, beforeSwap?: () => void) {
   const files = new Map<string, { text: string; mtimeMs: number }>()
   const prompts: { text: string; context: readonly string[] }[] = []
   const toasts: string[] = []
@@ -50,6 +50,16 @@ function world(on: On, afterWrite?: (path: string) => void) {
     return { value: undefined }
   })
   on('fs.list', () => ({ value: [] }))
+  // bin/todo.py inbox swap: saves only if the file still holds what was read.
+  // Only for a test that asks: a test world takes one hook per event.
+  if (beforeSwap) on('process.run', (_, e) => {
+    if (!e.argv.includes('swap')) throw new Error(`unexpected run ${e.argv.join(' ')}`)
+    beforeSwap?.()
+    const { was, now } = JSON.parse(e.init?.stdin ?? '') as { was: string | null; now: string }
+    const ok = (files.get(INBOX)?.text ?? null) === was
+    if (ok) files.set(INBOX, { text: now, mtimeMs: tick++ })
+    return { value: { exitCode: ok ? 0 : 3, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('tool.register', (_, e) => ({ value: { tool: `mcp__parklist__${e.name}` } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -70,6 +80,9 @@ function world(on: On, afterWrite?: (path: string) => void) {
   const inbox = () => JSON.parse(files.get(INBOX)?.text ?? 'null')
   return { files, prompts, toasts, clock, chat, inbox }
 }
+
+// A save that cannot run: the plugin then writes the Inbox itself.
+const NO_PYTHON = { value: { exitCode: 127, stdout: '', stderr: 'python3: not found', isStdoutTruncated: false, isStderrTruncated: false } }
 
 const text = (r: unknown) => String((r as { result?: unknown }).result ?? JSON.stringify(r))
 const start = { cwd: '/work/proj', surface: 'terminal', isInteractive: true } as const
@@ -233,6 +246,22 @@ test('a write another chat makes at the same moment is not lost', async ($, on) 
   expect(added).toContain('Added to the Inbox: I2')
 })
 
+test('a save another chat finishes just before ours is kept', async ($, on) => {
+  // They read and saved while we were about to save: theirs must survive.
+  let raced = false
+  const beforeOurSave = () => {
+    if (raced) return
+    raced = true
+    const theirs = addToInbox(emptyInbox(), [{ title: 'Their reminder' }], { session: 'S2', title: 'other' }, NOW, 'S2:1')
+    w.files.set(INBOX, { text: JSON.stringify(theirs.ib), mtimeMs: 9000 })
+  }
+  const w = world(on, undefined, beforeOurSave)
+  await $.session.start(start)
+  await $.tool.call({ tool: 'mcp__parklist__inbox_add', items: [{ title: 'My reminder' }] })
+  expect(raced).toBe(true)
+  expect(w.inbox().items.map((i: { title: string }) => i.title)).toEqual(['Their reminder', 'My reminder'])
+})
+
 test('Apple Reminders sync is off unless a list is set', async ($, on) => {
   const w = world(on)
   await $.session.start(start)
@@ -245,6 +274,7 @@ test('with a Reminders list set, a sync runs soon after an Inbox change and ever
   const runs: { argv: readonly string[]; env?: Record<string, string> }[] = []
   let fail = false
   on('process.run', (_, e) => {
+    if (e.argv.includes('swap')) return NO_PYTHON // these tests count background runs only
     runs.push({ argv: e.argv, env: e.init?.env })
     return fail
       ? { value: { exitCode: 1, stdout: '{"error": "Reminders: not allowed"}', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -314,6 +344,7 @@ test('only the person approves a run; editing the item withdraws it', { options:
   const w = world(on)
   const runs: (readonly string[])[] = []
   on('process.run', (_, e) => {
+    if (e.argv.includes('swap')) return NO_PYTHON
     runs.push(e.argv)
     return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })

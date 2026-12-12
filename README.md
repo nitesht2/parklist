@@ -121,7 +121,7 @@ echo '{"laterRuns":"true"}' | claude plugin configure parklist@parklist --values
 ## Requirements
 
 * Claude Code with plugin support (terminal or desktop app).
-* `python3` for the Reminders sync, scheduled runs and the command line tool (macOS has it).
+* `python3` for the Reminders sync, scheduled runs, the command line tool and locked Inbox saves (macOS has it). On Windows the Inbox still works, without the lock.
 * macOS for the Apple Reminders sync. The Inbox and scheduled runs work anywhere.
 
 ## FAQ
