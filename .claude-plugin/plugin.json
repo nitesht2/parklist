@@ -6,7 +6,8 @@
     "name": "nitesht2",
     "url": "https://github.com/nitesht2"
   },
-  "homepage": "https://github.com/nitesht2/parklist",
+  "homepage": "https://quadstar.ai/parklist/",
+  "repository": "https://github.com/nitesht2/parklist",
   "license": "MIT",
   "types": "./types/index.d.ts",
   "userConfig": {
